@@ -520,8 +520,8 @@ export class EsrefAI {
       this.stateTimer = 8;
       this.setPosition(4.1, 0, -19.2, -Math.PI * 0.5);
     } else if (night === 3) {
-      this.state = flags.night3_power_restored ? 'observing_afar' : 'stalking';
-      this.stateTimer = 5;
+      this.state = 'observing_afar';
+      this.stateTimer = 8;
       this.setPosition(0, 0, -17.5, 0);
     } else if (night === 4) {
       this.state = 'patrol_corridor';
@@ -665,7 +665,9 @@ export class EsrefAI {
       this.state = 'patrol_corridor';
     }
 
-    // React to seeing Semih (Night 2 only observes/suspicious unless Semih stares or crowds; Night 3+ stalks/hunts)
+    // React to seeing Semih:
+    // Nights 2 & 3: observes from shadows, grows suspicious, or withdraws into darkness (never lethal chase!)
+    // Nights 4 & 5: actively stalks, checks hiding spots, and closes in for lethal pursuit
     if (this.state !== 'story_retreat' && this.state !== 'final_chase') {
       if (canSee) {
         if (night === 2) {
@@ -674,12 +676,12 @@ export class EsrefAI {
             this.stateTimer = 4.5;
           }
         } else if (night === 3) {
-          if (distToPlayer < 4.8 && sameFloor && !flags.night3_power_restored) {
-            this.state = 'close_threat';
-            this.stateTimer = 6;
-          } else if (this.state !== 'close_threat') {
-            this.state = distToPlayer > 9 ? 'observing_afar' : 'stalking';
-            this.stateTimer = 6;
+          if (distToPlayer < 3.4 && sameFloor) {
+            // Slips back into the north wing shadows if Semih approaches directly on Night 3
+            this.triggerRetreat();
+          } else if (this.state !== 'observing_afar' && this.state !== 'suspicious') {
+            this.state = distToPlayer > 8.5 ? 'observing_afar' : 'suspicious';
+            this.stateTimer = 5.0;
           }
         } else {
           // Night 4 & Night 5
@@ -694,7 +696,12 @@ export class EsrefAI {
             this.stateTimer = 5;
           }
         }
-      } else if (input.isHiding && this.currentHidingTarget && (this.sawPlayerHide || this.state === 'close_threat')) {
+      } else if (
+        night >= 4 &&
+        input.isHiding &&
+        this.currentHidingTarget &&
+        (this.sawPlayerHide || this.state === 'close_threat')
+      ) {
         if (this.state !== 'checking_hiding' && this.state !== 'losing_player') {
           this.state = 'checking_hiding';
           this.stateTimer = 4.2;
@@ -732,9 +739,11 @@ export class EsrefAI {
             break;
           }
         }
-        if (distToPlayer < 5.5 && night >= 3) {
-          this.state = night >= 4 ? 'close_threat' : 'stalking';
+        if (distToPlayer < 4.5 && night >= 4) {
+          this.state = 'close_threat';
           this.stateTimer = 6;
+        } else if (distToPlayer < 3.2 && night === 3) {
+          this.triggerRetreat();
         } else if (this.stateTimer <= 0) {
           this.state = 'patrol_corridor';
           this.stateTimer = 9;
@@ -746,7 +755,7 @@ export class EsrefAI {
         pose = 'listen';
         this.facePoint(this.lastKnownPlayerPos, dt, 0.1);
         if (this.stateTimer <= 0) {
-          if (night >= 3) {
+          if (night >= 4) {
             this.state = 'searching_last_known';
             this.stateTimer = 7;
             this.buildPathToPoint(this.lastKnownPlayerPos);
@@ -857,7 +866,7 @@ export class EsrefAI {
             this.doorRattleCooldown = 1.4;
             this.sound.playDoorRattle(pos, playerPos, playerYaw);
           }
-          if (this.sawPlayerHide && input.isHiding && this.stateTimer < 2.6) {
+          if (night >= 4 && this.sawPlayerHide && input.isHiding && this.stateTimer < 2.6) {
             caughtPlayer = true;
           } else if (this.stateTimer <= 0) {
             this.sawPlayerHide = false;
@@ -933,7 +942,7 @@ export class EsrefAI {
         }
         pose = moved ? desiredPose : 'listen';
 
-        if (!input.isHiding && sameFloor && distToPlayer < 1.15 && canSee) {
+        if (night >= 4 && !input.isHiding && sameFloor && distToPlayer < 1.15 && canSee) {
           caughtPlayer = true;
         } else if (!canSee && this.stateTimer <= 0) {
           this.state = 'searching_last_known';

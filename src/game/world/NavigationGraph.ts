@@ -11,7 +11,7 @@ export const HOTEL_NAV_GRAPH: NavNode[] = [
   // Exterior: Otopark & Ana Giriş Porch
   {
     id: 'park_w',
-    pos: new THREE.Vector3(-3.6, 0, 22.0),
+    pos: new THREE.Vector3(-2.6, 0, 17.8),
     zone: 'Otopark',
     neighbors: [{ to: 'park_mid' }, { to: 'park_sw' }],
   },
@@ -23,7 +23,7 @@ export const HOTEL_NAV_GRAPH: NavNode[] = [
   },
   {
     id: 'park_e',
-    pos: new THREE.Vector3(3.2, 0, 22.4),
+    pos: new THREE.Vector3(2.8, 0, 17.8),
     zone: 'Otopark',
     neighbors: [{ to: 'park_mid' }],
   },

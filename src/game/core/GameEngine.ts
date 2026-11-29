@@ -208,7 +208,6 @@ export class GameEngine {
   private cctvCamera: THREE.PerspectiveCamera | null = null;
   private cctvBuffer: Uint8Array | null = null;
   private cctvFillLight: THREE.PointLight | null = null;
-  private lastNight1CheckinCount = 0;
 
   constructor(
     container: HTMLElement,
@@ -350,7 +349,17 @@ export class GameEngine {
         if (objId === 'obj_recep_lights') {
           this.flags.obj_recep_lights_done = true;
         }
+        if (objId === 'obj_deliver_umidi_tray') {
+          this.flags.umidi_order_delivered = true;
+          this.npcs.syncFlags(this.flags, this.interaction);
+        }
+        if (objId === 'obj_take_r101_trash' && this.inventory.hasItem('cop_defter_sayfasi')) {
+          this.completeObjectiveAndNotify('obj_night2_clue');
+        }
       },
+      isObjectiveUnlocked: (objId) => this.quests.isObjectiveUnlocked(objId),
+      isObjectiveCompleted: (objId) => this.quests.isObjectiveCompleted(objId),
+      isQuestActive: (questId) => this.quests.isQuestActive(questId),
       onAdjustStats: (eff) => this.narrative.applyEffects(eff),
       onGiveItem: (itemId, openDoc) => {
         this.inventory.addItem(itemId);
@@ -370,6 +379,7 @@ export class GameEngine {
       onEquipTool: (tool) => {
         this.work.heldTool = tool;
         this.heldTool.setTool(tool);
+        this.pushHudSnapshot();
       },
       onTriggerAnim: (kind) => this.heldTool.triggerAction(kind),
       onOpenKitchen: () => {
@@ -388,6 +398,21 @@ export class GameEngine {
           guestName: order.guestName,
           doorId,
         });
+      },
+      onOpenDoorById: (doorId) => {
+        const door = this.hotel.doors.get(doorId);
+        if (door && !door.locked && !door.isOpen) {
+          door.isOpen = true;
+          door.targetAngle = -Math.PI * 0.48;
+          door.collider.active = false;
+          door.handleTiltTimer = 0.35;
+          this.sound.playDoorCreak(true);
+        }
+      },
+      onTrayAssembledFromKitchen: (ord) => {
+        this.heldTool.setTrayContents(ord.dishName, ord.drinkName);
+        this.showToast(`Tepsi hazır! Oda ${ord.roomNumber}’e (${ord.guestName}) götür.`);
+        this.pushHudSnapshot();
       },
       onLightingChange: (patch) => {
         if (patch.receptionLights !== undefined) this.lighting.setReceptionLights(patch.receptionLights);
@@ -414,6 +439,13 @@ export class GameEngine {
         else if (kind === 'switch_off') this.sound.playSwitchClick(false);
         else if (kind === 'pickup') this.sound.playPickup();
         else if (kind === 'locked') this.sound.playActionBlocked();
+        else if (kind === 'chop') this.sound.playChop();
+        else if (kind === 'pour') this.sound.playPourLiquid();
+        else if (kind === 'kettle_boil') this.sound.playKettleBoil();
+        else if (kind === 'toaster') this.sound.playToasterDone();
+        else if (kind === 'plate') this.sound.playPlateClink();
+        else if (kind === 'fridge_open') this.sound.playFridgeDoor(true);
+        else if (kind === 'fridge_close') this.sound.playFridgeDoor(false);
 
         if (kind === 'knock' || kind === 'washer' || kind === 'repair' || kind === 'trash') {
           this.esrefAI?.emitSound({
@@ -543,7 +575,9 @@ export class GameEngine {
       } else if (e.code === 'Digit3' && !e.repeat) {
         this.equipFromShortcut('cloth', 'temizlik_bezi');
       } else if (e.code === 'KeyG' && !e.repeat) {
-        if (this.work.heldTool === 'trash_bag' || this.work.heldTool === 'food_tray') {
+        if (this.work.handleDropHeldKitchenTool()) {
+          this.pushHudSnapshot();
+        } else if (this.work.heldTool === 'trash_bag' || this.work.heldTool === 'food_tray') {
           this.showToast('Elindeki poşet veya tepsiyi ilgili noktaya teslim etmelisin.');
         } else {
           if (
@@ -673,7 +707,6 @@ export class GameEngine {
     this.night = 1;
     this.shiftMinutes = 5; // 21:05
     this.flags = {};
-    this.lastNight1CheckinCount = 0;
     this.phoneRinging = false;
     this.activeDialogue = null;
     this.modalOpen = false;
@@ -1093,6 +1126,9 @@ export class GameEngine {
     if (choice.completeObjective) {
       this.completeObjectiveAndNotify(choice.completeObjective);
     }
+    if (choice.completeFoodOrder && this.activeSpeakerGuestId) {
+      this.deliverFoodTrayInDialogue(this.activeSpeakerGuestId);
+    }
     if (choice.triggerEndingCheck) {
       this.sound.playUiClick();
       this.activeDialogue = null;
@@ -1111,6 +1147,13 @@ export class GameEngine {
       this.closeActiveDialogue();
     }
     this.pushHudSnapshot();
+  }
+
+  private deliverFoodTrayInDialogue(guestId: GuestId): void {
+    if (this.work.heldTool !== 'food_tray' || !this.work.trayOrderId) return;
+    const order = this.work.orders.find((o) => o.id === this.work.trayOrderId);
+    if (!order || order.guestId !== guestId) return;
+    this.work.completeOrderDelivery(order);
   }
 
   public advanceDialogue(): void {
@@ -1190,8 +1233,7 @@ export class GameEngine {
       this.player.lockPointer();
     }
 
-    // Grant room keys & walk guests to rooms on check-in dialogue completion (NEVER despawn!)
-    if (this.flags.checkedin_emre) this.syncPmsCheckInForGuest('emre');
+    // Grant room keys & walk guests to rooms on check-in dialogue completion (Emre waits for PMS check-in!)
     if (this.flags.checkedin_berk) this.syncPmsCheckInForGuest('berk');
     if (this.flags.checkedin_esref && this.night === 1) this.syncPmsCheckInForGuest('esref');
     if (this.flags.talked_arapkavuncu) this.syncPmsCheckInForGuest('arapkavuncu');
@@ -1202,48 +1244,45 @@ export class GameEngine {
     if (this.flags.talked_adav_1) this.syncPmsCheckInForGuest('adav');
 
     if (this.night === 1) {
-      const n1Done = ['checkedin_emre', 'checkedin_berk', 'checkedin_esref'].filter(
-        (f) => this.flags[f],
-      ).length;
-      if (n1Done === 3) {
-        this.lastNight1CheckinCount = 3;
-        if (this.completeObjectiveAndNotify('obj_night1_checkin')) {
-          this.showToast('Üç misafirle de görüşüldü (3/3). Şimdi PMS check-in ve defterdeki 02.17 kaydını incele.');
-        }
-      } else if (n1Done > this.lastNight1CheckinCount) {
-        this.lastNight1CheckinCount = n1Done;
-        this.showToast(
-          `Resepsiyon görüşmesi (${n1Done}/3). ${3 - n1Done} müşteri daha bekleniyor.`,
-        );
+      if (this.flags.checkedin_emre) {
+        this.completeObjectiveAndNotify('obj_night1_checkin');
+      }
+      if (this.flags.checkedin_berk) {
+        this.completeObjectiveAndNotify('obj_talk_berk_n1');
+      }
+      if (this.flags.checkedin_esref) {
+        this.completeObjectiveAndNotify('obj_talk_esref_n1');
       }
     }
-    if (
-      this.night === 2 &&
-      this.flags.talked_arapkavuncu &&
-      this.flags.talked_musa
-    ) {
-      this.completeObjectiveAndNotify('obj_night2_guests');
+    if (this.night === 2) {
+      if (this.flags.talked_arapkavuncu) {
+        this.completeObjectiveAndNotify('obj_talk_arapkavuncu_n2');
+      }
+      if (this.flags.talked_musa) {
+        this.completeObjectiveAndNotify('obj_night2_guests');
+      }
+      if (
+        this.quests.isObjectiveCompleted('obj_take_r101_trash') &&
+        this.inventory.hasItem('cop_defter_sayfasi')
+      ) {
+        this.completeObjectiveAndNotify('obj_night2_clue');
+      }
     }
-    if (
-      this.night === 2 &&
-      this.inventory.hasItem('liste_disi_anahtar') &&
-      this.inventory.hasItem('cop_defter_sayfasi')
-    ) {
-      this.completeObjectiveAndNotify('obj_night2_clue');
+    if (this.night === 3) {
+      if (this.flags.talked_muyitdin) {
+        this.completeObjectiveAndNotify('obj_talk_muyitdin_n3');
+      }
+      if (this.flags.talked_umidi) {
+        this.completeObjectiveAndNotify('obj_night3_talk');
+      }
     }
-    if (
-      this.night === 3 &&
-      this.flags.talked_muyitdin &&
-      this.flags.talked_umidi
-    ) {
-      this.completeObjectiveAndNotify('obj_night3_talk');
-    }
-    if (
-      this.night === 4 &&
-      this.flags.talked_memud &&
-      this.flags.talked_adav_1
-    ) {
-      this.completeObjectiveAndNotify('obj_night4_guests');
+    if (this.night === 4) {
+      if (this.flags.talked_memud) {
+        this.completeObjectiveAndNotify('obj_talk_memud_n4');
+      }
+      if (this.flags.talked_adav_1) {
+        this.completeObjectiveAndNotify('obj_night4_guests');
+      }
     }
 
     if (this.activeSpeakerGuestId) {
@@ -1267,6 +1306,30 @@ export class GameEngine {
     ) {
       this.showToast(`${actor.name} dışarıda bekliyor — önce ana giriş kapısının kilidini açıp kapıyı aç.`);
       return;
+    }
+
+    if (this.work.heldTool === 'food_tray' && this.work.trayOrderId) {
+      const order = this.work.orders.find((o) => o.id === this.work.trayOrderId);
+      if (order) {
+        if (order.guestId === guestId) {
+          const foodTreeMap: Partial<Record<GuestId, string>> = {
+            berk: 'berk_n1_food',
+            arapkavuncu: 'arap_n2_food',
+            umidi: 'umidi_n3_food',
+            adav: 'adav_n4_food',
+          };
+          const treeId = foodTreeMap[guestId];
+          if (treeId) {
+            this.startDialogueTree(treeId, guestId);
+          } else {
+            this.work.completeOrderDelivery(order);
+            this.pushHudSnapshot();
+          }
+          return;
+        }
+        this.showToast(`Elindeki tepsi Oda ${order.roomNumber} (${order.guestName}) için hazırlanmış.`);
+        return;
+      }
     }
 
     if (this.night === 1) {
@@ -1389,12 +1452,21 @@ export class GameEngine {
       } else if (guestId === 'adav') {
         if (this.flags.obj_find_rauf_file_done) {
           this.startDialogueTree('adav_n4_reveal', 'adav');
-        } else {
+        } else if (!this.flags.talked_adav_1) {
           this.startDialogueTree('adav_n4_first', 'adav');
+        } else {
+          this.enqueueSubtitleLines(
+            [{ speaker: 'Adav', text: 'Yukarıda 202 numaradayım Semih. Arşivdeki belgelere bakmayı unutma.', duration: 3.4 }],
+            true,
+          );
         }
       }
     } else if (this.night === 5) {
-      if (guestId === 'esref' && this.flags.has_last_page) {
+      if (
+        guestId === 'esref' &&
+        this.flags.has_last_page &&
+        this.quests.isQuestActive('q45_confront_esref')
+      ) {
         this.startDialogueTree('final_confrontation', 'esref');
       } else if (guestId === 'adav') {
         this.enqueueSubtitleLines([
@@ -1483,13 +1555,18 @@ export class GameEngine {
     if (door.id === 'r17_door' && !door.locked) {
       this.completeObjectiveAndNotify('obj_open_room_17');
     }
-    if (door.id === 'front_door' && this.night === 5 && this.flags.has_last_page) {
+    if (
+      door.id === 'front_door' &&
+      this.night === 5 &&
+      this.flags.has_last_page &&
+      this.quests.isObjectiveUnlocked('obj_check_escape_route')
+    ) {
       this.completeObjectiveAndNotify('obj_check_escape_route');
     }
   }
 
   private handleAnswerPhone(): void {
-    if (this.night === 5 && this.flags.has_last_page) {
+    if (this.night === 5 && this.quests.isObjectiveUnlocked('obj_call_help_n5')) {
       if (this.work.pms.phoneLineRepaired) {
         this.sound.playRepairSuccess();
         this.flags.jandarma_called = true;
@@ -1497,8 +1574,16 @@ export class GameEngine {
         this.showToast('Jandarma hattına ulaşıldı! Devriye yola çıktı.');
       } else {
         this.sound.playActionBlocked();
+        this.completeObjectiveAndNotify('obj_call_help_n5');
         this.showToast('Hat ölü! Gece 4’te telefon bağlantı kutusunu onarmadın.');
       }
+      this.pushHudSnapshot();
+      return;
+    }
+
+    if (this.night === 1 && !this.quests.isObjectiveCompleted('obj_enter_hotel')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
       return;
     }
 
@@ -1515,6 +1600,20 @@ export class GameEngine {
   }
 
   private handlePickupItem(itemId: string, mesh: THREE.Object3D): void {
+    const reqObjMap: Record<string, string> = {
+      resepsiyon_anahtari: 'obj_read_note',
+      mudur_notu: 'obj_read_note',
+      supurge: 'obj_get_broom',
+      yedek_sigorta: 'obj_get_fuse',
+      arsiv_anahtari: 'obj_get_archive_key',
+    };
+    const reqObj = reqObjMap[itemId];
+    if (reqObj && !this.quests.isObjectiveUnlocked(reqObj)) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
+
     if (this.inventory.addItem(itemId)) {
       mesh.visible = false;
       this.sound.playPickup();
@@ -1559,7 +1658,8 @@ export class GameEngine {
       this.narrative.addEvidence('cop_defter_sayfasi');
       if (
         this.night === 2 &&
-        this.inventory.hasItem('liste_disi_anahtar')
+        this.quests.isObjectiveUnlocked('obj_night2_clue') &&
+        this.quests.isObjectiveCompleted('obj_take_r101_trash')
       ) {
         this.completeObjectiveAndNotify('obj_night2_clue');
       }
@@ -1569,6 +1669,11 @@ export class GameEngine {
   }
 
   private handleSweepMud(mudMesh: THREE.Object3D): void {
+    if (!this.quests.isObjectiveUnlocked('obj_sweep_lobby')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     if (!this.inventory.hasItem('supurge')) {
       this.showToast('Çamaşır Odası’ndan süpürgeyi almalısın.');
       return;
@@ -1585,7 +1690,11 @@ export class GameEngine {
   private handleInspectLedger(): void {
     this.sound.playPickup();
     this.narrative.addEvidence('kayit_defteri_gece1');
-    if (this.night === 1) {
+    if (
+      this.night === 1 &&
+      this.quests.isObjectiveUnlocked('obj_inspect_ledger_n1') &&
+      this.quests.isObjectiveCompleted('obj_wipe_tables_n1')
+    ) {
       this.completeObjectiveAndNotify('obj_inspect_ledger_n1');
       this.narrative.adjustFear(8);
     }
@@ -1595,6 +1704,11 @@ export class GameEngine {
 
   private handleInteractCar(): void {
     if (this.night === 5) {
+      if (!this.quests.isQuestActive('q45_confront_esref')) {
+        this.sound.playActionBlocked();
+        this.showToast('Önce aktif görevi tamamla.');
+        return;
+      }
       this.startDialogueTree(
         this.flags.has_last_page ? 'car_escape_with_page' : 'car_escape_n5',
       );
@@ -1604,6 +1718,11 @@ export class GameEngine {
   }
 
   private handleInspectUnmarkedCar(): void {
+    if (!this.quests.isObjectiveUnlocked('obj_night2_car')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     this.sound.playPickup();
     this.narrative.addEvidence('plakasiz_arac');
     this.narrative.adjustFear(10);
@@ -1612,6 +1731,11 @@ export class GameEngine {
   }
 
   private handleUseBreaker(): void {
+    if (!this.quests.isObjectiveUnlocked('obj_restore_power')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     if (!this.inventory.hasItem('yedek_sigorta')) {
       this.showToast('Depodan 30A Yedek Sigorta bulmalısın.');
       this.sound.playActionBlocked();
@@ -1626,6 +1750,14 @@ export class GameEngine {
   }
 
   private handleToggleGenerator(): void {
+    if (
+      !this.quests.isObjectiveUnlocked('obj_start_generator') &&
+      !this.quests.isObjectiveUnlocked('obj_stabilize_gen_n5')
+    ) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     if (this.night === 3 && !this.quests.isObjectiveCompleted('obj_fuel_generator')) {
       this.sound.playActionBlocked();
       this.showToast('Önce jeneratörün yakıt girişinden dizel doldurmalısın!');
@@ -1640,6 +1772,11 @@ export class GameEngine {
   }
 
   private handleCheckSwitchboard(): void {
+    if (!this.quests.isObjectiveUnlocked('obj_check_switchboard')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     this.inventory.addItem('umidi_radyo_kaseti');
     this.narrative.addEvidence('umidi_radyo_kaseti');
     this.completeObjectiveAndNotify('obj_check_switchboard');
@@ -1648,6 +1785,11 @@ export class GameEngine {
   }
 
   private handleInspectArchiveBox(): void {
+    if (!this.quests.isObjectiveUnlocked('obj_find_rauf_file')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     if (!this.inventory.hasItem('arsiv_anahtari')) {
       this.sound.playLockedDoor();
       this.showToast('2010 kutusu kilitli! Yönetici ofisinden Arşiv Anahtarını al.');
@@ -1675,6 +1817,11 @@ export class GameEngine {
   }
 
   private handlePlayTape17(tapeMesh: THREE.Object3D): void {
+    if (!this.quests.isObjectiveUnlocked('obj_find_secret_17')) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce aktif görevi tamamla.');
+      return;
+    }
     tapeMesh.visible = false;
     this.inventory.addItem('onyedinci_kayit_kaseti');
     this.narrative.addEvidence('onyedinci_kayit_kaseti');
@@ -1686,6 +1833,14 @@ export class GameEngine {
   }
 
   private handlePickupLastPage(pageMesh: THREE.Object3D): void {
+    if (
+      !this.quests.isObjectiveUnlocked('obj_find_last_page') ||
+      !this.quests.isObjectiveCompleted('obj_find_secret_17')
+    ) {
+      this.sound.playActionBlocked();
+      this.showToast('Önce 17. Kayıt kasetini dinle.');
+      return;
+    }
     pageMesh.visible = false;
     this.flags.has_last_page = true;
     this.inventory.addItem('son_sayfa');
@@ -1708,11 +1863,11 @@ export class GameEngine {
   private handleFinishShift(): void {
     const objId = `obj_finish_shift_${this.night}`;
     if (this.night === 1 && !this.quests.isObjectiveCompleted('obj_inspect_ledger_n1')) {
-      this.showToast('Önce resepsiyon kayıt defterindeki 02.17 kaydını ve lobiyi tamamla.');
+      this.showToast('Önce resepsiyon kayıt defterindeki 02.17 kaydını incele.');
       return;
     }
-    if (this.night === 2 && !this.quests.isObjectiveCompleted('obj_night2_car')) {
-      this.showToast('Önce otoparktaki plakasız aracı ve misafirleri kontrol et.');
+    if (this.night === 2 && !this.quests.isObjectiveCompleted('obj_pms_compare_n2')) {
+      this.showToast('Önce resepsiyon bilgisayarından eski kayıtları karşılaştır.');
       return;
     }
     if (this.night === 3 && !this.quests.isObjectiveCompleted('obj_find_umidi')) {
@@ -1750,7 +1905,7 @@ export class GameEngine {
 
   private showToast(msg: string): void {
     this.toastMessage = msg;
-    this.toastTimer = 4.2;
+    this.toastTimer = 3.0;
   }
 
   private formatHour(): string {
@@ -1773,34 +1928,16 @@ export class GameEngine {
     return false;
   }
 
-  private formatGroupTalkObjective(
-    prefix: string,
-    guests: { id: GuestId; label: string }[],
-  ): string {
-    const met = guests.filter((g) => this.isGuestKnown(g.id)).map((g) => `${g.label} ✓`);
-    const total = guests.length;
-    if (met.length === 0) {
-      return `${prefix} (0/${total})`;
-    }
-    const unmetCount = total - met.length;
-    if (unmetCount === 0) {
-      return `${guests.map((g) => g.label).join(', ')} ile konuşuldu (${total}/${total} ✓)`;
-    }
-    return `${prefix} (${met.length}/${total}: ${met.join(', ')} · ${unmetCount} müşteri bekleniyor)`;
-  }
-
   private formatObjectiveText(objId: string, fallback: string): string {
     switch (objId) {
       case 'obj_night1_checkin':
-        return this.formatGroupTalkObjective('Resepsiyona gelen müşterilerle konuş', [
-          { id: 'emre', label: 'Emre' },
-          { id: 'berk', label: 'Berk' },
-          { id: 'esref', label: 'Eşref' },
-        ]);
+        return 'Resepsiyona gelen ilk müşteriyle konuş';
       case 'obj_pms_checkin_emre':
         return this.isGuestKnown('emre')
           ? 'Bilgisayardan Emre’nin check-in ve oda anahtarı kaydını onayla'
           : fallback;
+      case 'obj_talk_berk_n1':
+        return 'Kapıya gelen ikinci müşteriyle konuş ve kaydını yap';
       case 'obj_prep_berk_tray':
         return this.isGuestKnown('berk')
           ? 'Mutfakta Berk için Sandviç ve Çay tepsisini hazırla'
@@ -1809,28 +1946,26 @@ export class GameEngine {
         return this.isGuestKnown('berk')
           ? 'Tepsiyi Oda 201’deki Berk’e teslim et'
           : fallback;
-      case 'obj_night2_guests':
-        return this.formatGroupTalkObjective('Gece gelen müşterilerle konuş', [
-          { id: 'arapkavuncu', label: 'ArapKavuncu' },
-          { id: 'musa', label: 'Musa' },
-        ]);
+      case 'obj_talk_esref_n1':
+        return 'Gece gelen son müşteriyle konuş ve anahtarını ver';
+      case 'obj_talk_arapkavuncu_n2':
+        return 'Kapıya gelen ilk müşteriyle konuş ve odasına yerleştir';
       case 'obj_deliver_arap_tray':
         return this.isGuestKnown('arapkavuncu')
           ? 'Yemek tepsisini ArapKavuncu’ya veya Oda 102 kapısına teslim et'
           : fallback;
+      case 'obj_night2_guests':
+        return 'Gece gelen ikinci müşteriyle konuş ve liste dışı anahtarı al';
       case 'obj_deliver_musa_towel':
         return this.isGuestKnown('musa')
           ? 'Temiz havluyu Oda 101’e veya Musa’ya teslim et'
           : fallback;
       case 'obj_night2_clue':
-        return this.isGuestKnown('musa')
-          ? 'Çöp alanındaki yırtık sayfayı ve Musa’nın anahtarını bul'
-          : fallback;
+        return 'Çöpten çıkan yırtık defter sayfasını incele';
+      case 'obj_talk_muyitdin_n3':
+        return 'Kapıya gelen müşteriyle konuş ve odasına yerleştir';
       case 'obj_night3_talk':
-        return this.formatGroupTalkObjective('Gece gelen müşterilerle konuş', [
-          { id: 'muyitdin', label: 'Muyitdin' },
-          { id: 'umidi', label: 'Ümidi' },
-        ]);
+        return 'Gece gelen ikinci müşteriyle konuş ve odasına yerleştir';
       case 'obj_prep_umidi_tray':
         return this.isGuestKnown('umidi')
           ? 'Mutfakta Ümidi için Çorba ve Kahve tepsisini hazırla'
@@ -1843,14 +1978,13 @@ export class GameEngine {
         return this.isGuestKnown('umidi')
           ? 'Eski arşiv rafının arkasındaki gizli geçitte Ümidi’yi bul'
           : fallback;
+      case 'obj_talk_memud_n4':
+        return 'Kapıya gelen ilk müşteriyle konuş ve odasına yerleştir';
       case 'obj_night4_guests':
-        return this.formatGroupTalkObjective('Gece gelen müşterilerle konuş', [
-          { id: 'memud', label: 'Memud' },
-          { id: 'adav', label: 'Adav' },
-        ]);
+        return 'Gece gelen ikinci müşteriyle konuş ve odasına yerleştir';
       case 'obj_find_memud_item':
         return this.isGuestKnown('memud')
-          ? 'Memud’un kayıp muhasebe defterini bul ve kayıp eşya kaydına işle'
+          ? 'Oda 201’de Memud’un kayıp muhasebe defterini bul'
           : fallback;
       case 'obj_prep_adav_drink':
         return this.isGuestKnown('adav')
@@ -1873,21 +2007,21 @@ export class GameEngine {
     let title = q.title;
     let description = q.description;
     if (q.id === 'q07_emre_checkin' && this.isGuestKnown('emre')) {
-      title = '7. Emre’nin Check-in İşlemini ve 02.17 Kontrolünü Yap';
+      title = '5. Emre’yi Karşıla ve Check-in Yap';
     } else if (q.id === 'q08_berk_food' && this.isGuestKnown('berk')) {
-      title = '8. Berk’in Odasına Yemek Götür';
+      title = '6. Berk’i Karşıla ve Odasına Yemek Götür';
       description = 'Mutfak tezgâhından Berk’in (Oda 201) sandviç ve çay siparişini tepsiye hazırla, ikinci kata çıkıp kapıyı çal ve teslim et.';
     } else if (q.id === 'q11_deliver_arapkavuncu' && this.isGuestKnown('arapkavuncu')) {
-      title = '11. ArapKavuncu’ya Yemek Teslim Et';
+      title = '12. ArapKavuncu’ya Yemek Teslim Et';
       description = 'Hazırladığın tepsiyi ArapKavuncu’ya (Oda 102) götür. Kapıyı çaldığında içeriden gelen fısıltıya dikkat et.';
     } else if (q.id === 'q12_musa_towel' && this.isGuestKnown('musa')) {
-      title = '12. Musa’nın Odasına Temiz Havlu Götür';
+      title = '14. Musa’yı Karşıla ve Oda 101’e Havlu Götür';
     } else if (q.id === 'q22_umidi_order' && this.isGuestKnown('umidi')) {
-      title = '22. Ümidi’nin Yemek Siparişini Hazırla';
+      title = '26. Ümidi’yi Karşıla ve Siparişini Götür';
     } else if (q.id === 'q31_memud_lost_item' && this.isGuestKnown('memud')) {
       title = '31. Memud’un Kayıp Eşyasını Bul';
     } else if (q.id === 'q32_adav_drink' && this.isGuestKnown('adav')) {
-      title = '32. Adav’ın Odasına İçecek Götür';
+      title = '33. Adav’ı Karşıla ve Odasına İçecek Götür';
     } else if (q.id === 'q36_find_secret_passage' && this.isGuestKnown('adav')) {
       description = '2010 tutanağını bulduktan sonra Adav ile yüzleş ve Personel Odası’ndan Gece 4 vardiyasını kapat.';
     }
@@ -1944,6 +2078,7 @@ export class GameEngine {
         this.screen === 'playing' && !this.activeDialogue && !this.player.isHiding && !this.caughtByEsref
           ? this.interaction.update(this.camera)
           : null,
+      activeQuestId: activeQuest ? activeQuest.id : null,
       activeQuestTitle: activeQuest ? activeQuest.title : 'Vardiya Tamamlandı',
       activeObjectiveText: objectiveText,
       activeQuestsSummary: summary,
@@ -1955,6 +2090,7 @@ export class GameEngine {
       heldTrayText: trayOrder
         ? `Oda ${trayOrder.roomNumber} (${trayOrder.guestName}): ${trayOrder.dishName} + ${trayOrder.drinkName}`
         : null,
+      kitchenSlip: this.work.getKitchenSlipSummary(),
       subtitle: this.dialogue.getCurrent(),
       activeDialogue: this.activeDialogue,
       dialogueLineSeq: this.dialogueLineSeq,
@@ -2061,7 +2197,13 @@ export class GameEngine {
   }
 
   public getFoodOrders(): FoodOrder[] {
-    return JSON.parse(JSON.stringify(this.work.orders));
+    const visible = this.work.orders.filter(
+      (o) =>
+        !o.questId ||
+        o.status !== 'pending' ||
+        this.quests.isQuestActive(o.questId),
+    );
+    return JSON.parse(JSON.stringify(visible));
   }
 
   public getActiveTrayOrderId(): string | null {
@@ -2070,8 +2212,19 @@ export class GameEngine {
 
   public onPmsOpened(): void {
     this.sound.playComputerOpen();
-    if (this.night === 1) this.completeObjectiveAndNotify('obj_check_pms_n1');
-    if (this.night === 2) this.completeObjectiveAndNotify('obj_pms_compare_n2');
+    if (this.night === 1) {
+      if (
+        this.quests.isObjectiveUnlocked('obj_check_pms_n1') &&
+        this.quests.isObjectiveCompleted('obj_read_note')
+      ) {
+        this.completeObjectiveAndNotify('obj_check_pms_n1');
+      } else if (this.quests.isObjectiveUnlocked('obj_read_note') && !this.quests.isObjectiveCompleted('obj_read_note')) {
+        this.showToast('Önce masa üzerindeki Nihat’ın notunu ve servis anahtarlarını al.');
+      }
+    }
+    if (this.night === 2 && this.quests.isObjectiveUnlocked('obj_pms_compare_n2')) {
+      this.completeObjectiveAndNotify('obj_pms_compare_n2');
+    }
     this.pushHudSnapshot();
   }
 
@@ -2093,8 +2246,13 @@ export class GameEngine {
       rec.keyIssued = true;
       rec.checkIn = this.formatHour();
       if (rec.id === 'rec_emre') {
-        this.flags.checkedin_emre = true;
-        this.completeObjectiveAndNotify('obj_pms_checkin_emre');
+        if (
+          this.quests.isObjectiveUnlocked('obj_pms_checkin_emre') &&
+          this.quests.isObjectiveCompleted('obj_night1_checkin')
+        ) {
+          this.flags.checkedin_emre = true;
+          this.completeObjectiveAndNotify('obj_pms_checkin_emre');
+        }
       } else if (rec.id === 'rec_berk') {
         this.flags.checkedin_berk = true;
       } else if (rec.id === 'rec_esref') {
@@ -2118,8 +2276,14 @@ export class GameEngine {
     } else if (action === 'key') {
       rec.keyIssued = !rec.keyIssued;
       if (rec.id === 'rec_emre' && rec.keyIssued) {
-        this.flags.checkedin_emre = true;
-        this.completeObjectiveAndNotify('obj_pms_checkin_emre');
+        rec.status = 'konaklıyor';
+        if (
+          this.quests.isObjectiveUnlocked('obj_pms_checkin_emre') &&
+          this.quests.isObjectiveCompleted('obj_night1_checkin')
+        ) {
+          this.flags.checkedin_emre = true;
+          this.completeObjectiveAndNotify('obj_pms_checkin_emre');
+        }
       }
       if (mappedGuestId && rec.keyIssued) {
         this.npcs.grantRoomKey(mappedGuestId, rec.roomNumber);
@@ -2201,7 +2365,9 @@ export class GameEngine {
     if (!it) return;
     it.returned = true;
     this.sound.playPickup();
-    this.completeObjectiveAndNotify('obj_find_memud_item');
+    if (this.quests.isObjectiveUnlocked('obj_find_memud_item')) {
+      this.completeObjectiveAndNotify('obj_find_memud_item');
+    }
     this.showToast(`${it.itemName} teslim edildi olarak işaretlendi.`);
     this.pushHudSnapshot();
   }

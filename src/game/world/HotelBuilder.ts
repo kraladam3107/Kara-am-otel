@@ -355,6 +355,7 @@ export function buildKaraCamHotel(
       mesh: pivot,
       type: 'door',
       enabled: true,
+      maxDistance: 3.05,
       getPrompt: () => {
         if (controller.isOpen) return `[E] ${label} kapat`;
         if (controller.locked) {
@@ -614,7 +615,7 @@ export function buildKaraCamHotel(
   collision.addBoxCollider('dumpster_2', -19.5, 0.7, -19.2, 1.5, 1.4, 2.2, true);
   lighting.addCeilingLight(-17.2, 3.0, -13.3, 0xdbe699, 1.6, 11, 'exterior');
 
-  const tornPage = buildPaperNoteProp(textures);
+  const tornPage = buildPaperNoteProp(textures, 'torn');
   tornPage.position.set(-17.8, 0.01, -17.6);
   tornPage.rotation.y = 0.4;
   scene.add(tornPage);
@@ -796,7 +797,6 @@ export function buildKaraCamHotel(
   scene.add(lTable);
   collision.addBoxCollider('lobby_table', 4.2, 0.28, 0.4, 1.32, 0.56, 0.82, true);
 
-  const paperMat = createPSXMaterial({ color: 0xd2cab3, roughness: 0.9 });
   const mugMat = createPSXMaterial({ color: 0x8f342c, roughness: 0.35 });
   addBox(3.98, 0.58, 0.35, 0.28, 0.05, 0.36, createPSXMaterial({ color: 0x2f4338 }));
   addBox(4.45, 0.61, 0.44, 0.1, 0.12, 0.1, mugMat);
@@ -922,7 +922,10 @@ export function buildKaraCamHotel(
   addBox(11.0, 0.55, 4.2, 4.2, 1.1, 0.8, matWoodDark, 'recep_counter', true);
   addBox(13.0, 0.55, 2.6, 0.8, 1.1, 4.0, matWoodDark, 'recep_counter_side', true);
   addBox(11.0, 1.13, 4.2, 4.32, 0.06, 0.9, matWoodDark);
-  addBox(12.85, 1.14, 2.4, 0.3, 0.06, 0.4, paperMat);
+  const recepStack = buildPaperNoteProp(textures, 'stack');
+  recepStack.position.set(12.85, 1.16, 2.4);
+  recepStack.rotation.y = 0.14;
+  scene.add(recepStack);
   addBox(12.9, 1.16, 1.85, 0.1, 0.12, 0.1, mugMat);
   lighting.addDeskLamp(13.0, 1.16, 3.3, 0xffc67d, 1.3, 'reception');
 
@@ -970,8 +973,9 @@ export function buildKaraCamHotel(
   });
 
   addPickupItem('resepsiyon_anahtari', 'Resepsiyon Anahtarlığını al', 11.2, 1.16, 4.2, 0xd4a946, [0.18, 0.05, 0.24]);
-  const noteMesh = buildPaperNoteProp(textures);
+  const noteMesh = buildPaperNoteProp(textures, 'note');
   noteMesh.position.set(10.6, 1.16, 4.25);
+  noteMesh.rotation.y = -0.1;
   scene.add(noteMesh);
   interaction.register({
     id: 'read_mudur_notu',
@@ -1059,13 +1063,8 @@ export function buildKaraCamHotel(
 
   const steelMat = createPSXMaterial({ color: 0x82898c, roughness: 0.35, metalness: 0.78 });
   addBox(-15.8, 0.48, -7.5, 1.2, 0.96, 4.5, steelMat, 'kit_prep', true);
-  const fridge = buildKitchenFridge(steelMat);
-  fridge.position.set(-15.9, 0, -4.0);
-  scene.add(fridge);
+  // Colliders for interactive fridge & stove (visual interactive 3D models built by KitchenWorkSystem)
   collision.addBoxCollider('kit_fridge', -15.9, 1.05, -4.0, 1.1, 2.1, 1.2, true);
-  const stove = buildKitchenStove(steelMat);
-  stove.position.set(-15.8, 0, -11.2);
-  scene.add(stove);
   collision.addBoxCollider('kit_stove', -15.8, 0.48, -11.2, 1.15, 0.96, 1.3, true);
   addBox(-10.2, 0.48, -9.5, 1.2, 0.96, 3.2, steelMat, 'kit_island', true);
   const kitExtinguisher = buildFireExtinguisher();
@@ -1138,7 +1137,10 @@ export function buildKaraCamHotel(
   addDoor('off_corr_door', 7, 0, -4.5, 'z', 1.5, false, undefined, false, 'Ofis Koridor Kapısı');
 
   addBox(12.2, 0.42, -4.2, 2.2, 0.84, 1.1, matWoodDark, 'mgr_desk', true);
-  addBox(11.5, 0.87, -4.25, 0.34, 0.06, 0.42, paperMat);
+  const mgrStack = buildPaperNoteProp(textures, 'stack');
+  mgrStack.position.set(11.5, 0.84, -4.25);
+  mgrStack.rotation.y = -0.22;
+  scene.add(mgrStack);
   addBox(11.6, 0.91, -3.85, 0.1, 0.12, 0.1, mugMat);
   const offChair = buildOfficeChair(matWoodDark);
   offChair.position.set(12.2, 0, -5.05);
@@ -1794,8 +1796,9 @@ export function buildKaraCamHotel(
     onInteract: () => callbacks.onPlayTape17(tapeMesh),
   });
 
-  const lastPageMesh = buildPaperNoteProp(textures);
+  const lastPageMesh = buildPaperNoteProp(textures, 'last_page');
   lastPageMesh.position.set(-5.8, BY + 0.84, -30.4);
+  lastPageMesh.rotation.y = 0.12;
   scene.add(lastPageMesh);
   interaction.register({
     id: 'last_page_17',

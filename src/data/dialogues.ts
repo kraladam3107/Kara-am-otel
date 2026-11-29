@@ -217,6 +217,37 @@ export const DIALOGUE_TREES: Record<string, DialogueTree> = {
     },
   },
 
+  berk_n1_food: {
+    id: 'berk_n1_food',
+    startNodeId: 'bf_1',
+    nodes: {
+      bf_1: {
+        id: 'bf_1',
+        speaker: 'Berk',
+        text: 'Oh, nefis kokuyor Semih! Mutfaktan benim tepsiyi mi getirdin?',
+        choices: [
+          {
+            id: 'c1',
+            text: 'Buyur Berk abi, kaşarlı kulüp sandviçin ve demli çayın.',
+            nextNodeId: 'bf_done',
+            completeFoodOrder: true,
+          },
+          {
+            id: 'c2',
+            text: 'Afiyet olsun, soğumadan masaya bırakayım.',
+            nextNodeId: 'bf_done',
+            completeFoodOrder: true,
+          },
+        ],
+      },
+      bf_done: {
+        id: 'bf_done',
+        speaker: 'Berk',
+        text: 'Ellerine sağlık dostum, tam zamanında yetişti. Çayı içince koridorda yakaladığım kaset kaydını anlatacağım, az sonra tekrar uğra.',
+      },
+    },
+  },
+
   berk_n1_tape: {
     id: 'berk_n1_tape',
     startNodeId: 'bt_1',
@@ -330,6 +361,31 @@ export const DIALOGUE_TREES: Record<string, DialogueTree> = {
         speaker: 'ArapKavuncu',
         text: 'O zamanlar arka servis kapısından içeri harç taşımıstım. Sonra bir gece o kapıyı örüp kapattılar.',
         onEnterFlag: 'talked_arapkavuncu',
+      },
+    },
+  },
+
+  arap_n2_food: {
+    id: 'arap_n2_food',
+    startNodeId: 'akf_1',
+    nodes: {
+      akf_1: {
+        id: 'akf_1',
+        speaker: 'ArapKavuncu',
+        text: 'Yeğenim, elindeki tepsinin kokusu koridorun başından geldi. Benim tostla çay mı?',
+        choices: [
+          {
+            id: 'c1',
+            text: 'Evet abi, sıcak peynirli tostun ve demli çayın hazır.',
+            nextNodeId: 'akf_done',
+            completeFoodOrder: true,
+          },
+        ],
+      },
+      akf_done: {
+        id: 'akf_done',
+        speaker: 'ArapKavuncu',
+        text: 'Allah razı olsun yeğenim, fırtınada ilaç gibi geldi. Dikkatli ol bu katta.',
       },
     },
   },
@@ -453,6 +509,31 @@ export const DIALOGUE_TREES: Record<string, DialogueTree> = {
     },
   },
 
+  umidi_n3_food: {
+    id: 'umidi_n3_food',
+    startNodeId: 'uf_1',
+    nodes: {
+      uf_1: {
+        id: 'uf_1',
+        speaker: 'Ümidi',
+        text: 'Semih? Tepsiyi getirmişsin, kesintiden sonra mutfakta işin zordu herhâlde.',
+        choices: [
+          {
+            id: 'c1',
+            text: 'Sıcak mercimek çorban ve Türk kahven hazır, buyur.',
+            nextNodeId: 'uf_done',
+            completeFoodOrder: true,
+          },
+        ],
+      },
+      uf_done: {
+        id: 'uf_done',
+        speaker: 'Ümidi',
+        text: 'Eline sağlık, kahve tam ihtiyacım olan şeydi. Az sonra resepsiyondaki eski santral hattına bakacağım.',
+      },
+    },
+  },
+
   umidi_rescue_n3: {
     id: 'umidi_rescue_n3',
     startNodeId: 'ur_1',
@@ -555,6 +636,31 @@ export const DIALOGUE_TREES: Record<string, DialogueTree> = {
         speaker: 'Adav',
         text: 'Yalnızca Adav yazman yeterli. Kadir de eskiden kurallara böyle takılırdı... Yani, iyi geceler.',
         onEnterFlag: 'talked_adav_1',
+      },
+    },
+  },
+
+  adav_n4_food: {
+    id: 'adav_n4_food',
+    startNodeId: 'adf_1',
+    nodes: {
+      adf_1: {
+        id: 'adf_1',
+        speaker: 'Adav',
+        text: 'Tepsiyi kendin mi hazırladın? Çayın kokusu ta koridordan duyuluyor...',
+        choices: [
+          {
+            id: 'c1',
+            text: 'Sıcak demli çayınız ve sütlaç tatlınız hazır efendim.',
+            nextNodeId: 'adf_done',
+            completeFoodOrder: true,
+          },
+        ],
+      },
+      adf_done: {
+        id: 'adf_done',
+        speaker: 'Adav',
+        text: 'Tıpkı babanın demlediği gibi kokuyor... Teşekkür ederim Semih. Arşivdeki belgeleri incelemeyi unutma.',
       },
     },
   },

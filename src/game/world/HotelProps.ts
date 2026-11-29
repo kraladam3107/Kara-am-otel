@@ -1178,23 +1178,96 @@ export function buildPickupModel(
   return g;
 }
 
-export function buildPaperNoteProp(textures: HotelTextureLibrary): THREE.Group {
+export type PaperPropVariant = 'note' | 'torn' | 'last_page' | 'stack' | 'archive';
+
+export function buildPaperNoteProp(
+  textures: HotelTextureLibrary,
+  variant: PaperPropVariant = 'note',
+): THREE.Group {
   const g = new THREE.Group();
-  const paperMat = createPSXMaterial({ map: textures.paperNote, roughness: 0.88 });
-  const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 0.34), paperMat);
+
+  if (variant === 'torn') {
+    const tornMat = createPSXMaterial({ map: textures.paperTorn2010, roughness: 0.94 });
+    const halfA = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.009, 0.16), tornMat);
+    halfA.position.set(-0.01, 0.005, -0.07);
+    halfA.rotation.y = -0.08;
+    const halfB = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.009, 0.17), tornMat);
+    halfB.position.set(0.015, 0.008, 0.075);
+    halfB.rotation.set(0.05, 0.14, -0.04);
+    const curl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.07), tornMat);
+    curl.position.set(0.09, 0.016, 0.12);
+    curl.rotation.set(0.22, 0.35, -0.2);
+    g.add(halfA, halfB, curl);
+    return g;
+  }
+
+  if (variant === 'last_page') {
+    const lastMat = createPSXMaterial({ map: textures.paperLastPage, roughness: 0.9 });
+    const sealMat = createPSXMaterial({ color: 0x731d1d, roughness: 0.85 });
+    const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.014, 0.37), lastMat);
+    sheet.position.y = 0.007;
+    const crease = new THREE.Mesh(new THREE.BoxGeometry(0.292, 0.006, 0.02), lastMat);
+    crease.position.set(0, 0.016, 0);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.014, 0.09), lastMat);
+    flap.position.set(-0.095, 0.015, 0.13);
+    flap.rotation.set(0.16, -0.25, 0.14);
+    const stampSpot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.004, 0.03), sealMat);
+    stampSpot.position.set(0.065, 0.015, -0.11);
+    stampSpot.rotation.y = -0.18;
+    g.add(sheet, crease, flap, stampSpot);
+    return g;
+  }
+
+  if (variant === 'stack') {
+    const stackMat = createPSXMaterial({ map: textures.paperStack, roughness: 0.9 });
+    const folderMat = createPSXMaterial({ color: 0x6b563a, roughness: 0.88 });
+    const clipMat = createPSXMaterial({ color: 0x7a7266, metalness: 0.65, roughness: 0.45 });
+    const bottomFolder = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.016, 0.41), folderMat);
+    bottomFolder.position.set(0, 0.008, 0);
+    const page1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.012, 0.36), stackMat);
+    page1.position.set(-0.01, 0.02, 0.005);
+    page1.rotation.y = 0.08;
+    const page2 = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.01, 0.35), stackMat);
+    page2.position.set(0.012, 0.031, -0.008);
+    page2.rotation.y = -0.11;
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.055), clipMat);
+    clip.position.set(-0.095, 0.039, -0.13);
+    g.add(bottomFolder, page1, page2, clip);
+    return g;
+  }
+
+  const mat = createPSXMaterial({
+    map: variant === 'archive' ? textures.paperArchiveDoc : textures.paperNote,
+    roughness: 0.88,
+  });
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 0.34), mat);
   sheet.position.y = 0.006;
-  const curl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.08), paperMat);
+  const curl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.08), mat);
   curl.position.set(0.09, 0.014, 0.13);
   curl.rotation.set(0.18, 0.3, -0.15);
   g.add(sheet, curl);
+
+  if (variant === 'note') {
+    // Low-poly wooden pen/pencil resting crookedly beside Nihat's note
+    const penBodyMat = createPSXMaterial({ color: 0x202836, roughness: 0.55 });
+    const brassMat = createPSXMaterial({ color: 0xb08a3d, roughness: 0.35, metalness: 0.8 });
+    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 6), penBodyMat);
+    pen.rotation.set(Math.PI / 2, 0, -0.35);
+    pen.position.set(-0.06, 0.02, 0.04);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.025, 6), brassMat);
+    tip.rotation.set(-Math.PI / 2, 0, 0.35);
+    tip.position.set(-0.098, 0.02, -0.055);
+    g.add(pen, tip);
+  }
   return g;
 }
 
 export function buildLedgerBookProp(textures: HotelTextureLibrary): THREE.Group {
   const g = new THREE.Group();
   const coverMat = createPSXMaterial({ map: textures.bookCover, roughness: 0.65 });
-  const pagesMat = createPSXMaterial({ color: 0xd1c7ad, roughness: 0.9 });
+  const pagesMat = createPSXMaterial({ color: 0xc9be9f, roughness: 0.9 });
   const brassMat = createPSXMaterial({ color: 0xb08a3d, roughness: 0.35, metalness: 0.8 });
+  const ribbonMat = createPSXMaterial({ color: 0x7a1c1c, roughness: 0.85 });
 
   const pages = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.038, 0.46), pagesMat);
   pages.position.y = 0.022;
@@ -1204,7 +1277,10 @@ export function buildLedgerBookProp(textures: HotelTextureLibrary): THREE.Group 
   spine.position.set(-0.17, 0.028, 0);
   const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.06), brassMat);
   clasp.position.set(0.19, 0.028, 0);
-  g.add(pages, topCover, spine, clasp);
+  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.006, 0.1), ribbonMat);
+  ribbon.position.set(0.04, 0.02, 0.25);
+  ribbon.rotation.y = 0.2;
+  g.add(pages, topCover, spine, clasp, ribbon);
   return g;
 }
 

@@ -11,16 +11,18 @@ export class QuestManager {
 
   public reset(night = 1): void {
     this.currentNight = night;
-    this.quests = INITIAL_QUESTS.map((q) => {
-      const priorNonOptional = q.night < night && !q.optional;
-      return {
-        ...q,
-        active: false,
-        completed: priorNonOptional,
-        failed: false,
-        objectives: q.objectives.map((o) => ({ ...o, completed: priorNonOptional })),
-      };
-    });
+    this.quests = [...INITIAL_QUESTS]
+      .sort((a, b) => a.order - b.order)
+      .map((q) => {
+        const priorNonOptional = q.night < night && !q.optional;
+        return {
+          ...q,
+          active: false,
+          completed: priorNonOptional,
+          failed: false,
+          objectives: q.objectives.map((o) => ({ ...o, completed: priorNonOptional })),
+        };
+      });
     this.refreshUnlocks(night);
   }
 
@@ -35,26 +37,65 @@ export class QuestManager {
 
   public refreshUnlocks(currentNight = this.currentNight): void {
     this.currentNight = currentNight;
+    const sorted = [...this.quests].sort((a, b) => a.order - b.order);
     const completedQuestIds = new Set(
-      this.quests.filter((q) => q.completed).map((q) => q.id),
+      sorted.filter((q) => q.completed).map((q) => q.id),
     );
-    for (const q of this.quests) {
-      if (q.night !== this.currentNight) {
+    let activatedNext = false;
+
+    for (let i = 0; i < sorted.length; i++) {
+      const q = sorted[i];
+      if (q.completed || q.failed || q.night !== this.currentNight) {
         q.active = false;
         continue;
       }
-      if (q.completed || q.failed) continue;
+      if (activatedNext) {
+        q.active = false;
+        continue;
+      }
+      const prevQuest = i > 0 ? sorted[i - 1] : null;
+      const prevCompleted = !prevQuest || prevQuest.completed;
       const prereqsMet = q.prerequisites.every((pid) => completedQuestIds.has(pid));
-      if (prereqsMet) {
+      if (prevCompleted && prereqsMet) {
         q.active = true;
+        activatedNext = true;
+      } else {
+        q.active = false;
       }
     }
   }
 
-  public completeObjective(objectiveId: string, _silent = false): boolean {
+  public isObjectiveUnlocked(objectiveId: string): boolean {
+    for (const q of this.quests) {
+      const found = q.objectives.find((o) => o.id === objectiveId);
+      if (found) {
+        return Boolean(q.active && !q.completed && !q.failed);
+      }
+    }
+    return false;
+  }
+
+  public isQuestActive(questId: string): boolean {
+    const q = this.quests.find((item) => item.id === questId);
+    return Boolean(q && q.active && !q.completed && !q.failed);
+  }
+
+  public completeObjective(objectiveId: string, silent = false): boolean {
     let changed = false;
 
-    for (const quest of this.quests) {
+    for (let i = 0; i < this.quests.length; i++) {
+      const quest = this.quests[i];
+      if (!silent) {
+        const prevQuest = i > 0 ? this.quests[i - 1] : null;
+        if (
+          !quest.active ||
+          quest.completed ||
+          quest.failed ||
+          (prevQuest && !prevQuest.completed)
+        ) {
+          continue;
+        }
+      }
       for (const obj of quest.objectives) {
         if (obj.id === objectiveId && !obj.completed) {
           obj.completed = true;

@@ -52,6 +52,7 @@ const INITIAL_HUD: HudSnapshot = {
   esrefAlertState: 'normal_waiting',
   pointerLocked: false,
   interactTarget: null,
+  activeQuestId: null,
   activeQuestTitle: '',
   activeObjectiveText: '',
   activeQuestsSummary: [],
@@ -105,13 +106,6 @@ export default function App() {
     if (!eng) return;
     setPmsState(eng.getPmsState());
     setFoodOrders(eng.getFoodOrders());
-  };
-
-  const syncKitchenData = () => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    setFoodOrders(eng.getFoodOrders());
-    setActiveTrayOrderId(eng.getActiveTrayOrderId());
   };
 
   useEffect(() => {
@@ -346,6 +340,8 @@ export default function App() {
             setKnockModal(null);
             engineRef.current?.returnToMenu();
           }}
+          onNavigateSound={() => engineRef.current?.playMenuMove()}
+          onConfirmSound={() => engineRef.current?.playMenuConfirm()}
         />
       )}
 
@@ -452,11 +448,7 @@ export default function App() {
           orders={foodOrders}
           activeTrayOrderId={activeTrayOrderId}
           powerOutage={hud.powerOutage}
-          onAssembleOrder={(orderId, dishId, drinkId) => {
-            engineRef.current?.kitchenAssembleOrder(orderId, dishId, drinkId);
-            syncKitchenData();
-            closeAllSimModals();
-          }}
+          kitchenSlip={hud.kitchenSlip ?? null}
           onClose={closeAllSimModals}
         />
       )}

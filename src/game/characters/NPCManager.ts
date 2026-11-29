@@ -55,7 +55,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       recepNode: 'recep_wait_1',
       minRealGapSeconds: 180,
       requiresHotelEntered: true,
-      milestoneObjectives: ['obj_sweep_lobby'],
+      milestoneObjectives: ['obj_sweep_lobby', 'obj_mop_reception'],
     },
     {
       id: 'berk',
@@ -69,13 +69,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       recepNode: 'recep_wait_2',
       minRealGapSeconds: 240,
       requiresHotelEntered: true,
-      milestoneObjectives: [
-        'obj_sweep_lobby',
-        'obj_mop_reception',
-        'obj_wipe_tables_n1',
-        'obj_empty_bin_n1',
-        'obj_pms_checkin_emre',
-      ],
+      milestoneObjectives: ['obj_pms_checkin_emre'],
     },
     {
       id: 'esref',
@@ -89,12 +83,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       recepNode: 'recep_wait_3',
       minRealGapSeconds: 280,
       requiresHotelEntered: true,
-      milestoneObjectives: [
-        'obj_deliver_berk_tray',
-        'obj_dump_trash_n1',
-        'obj_mop_reception',
-        'obj_wipe_tables_n1',
-      ],
+      milestoneObjectives: ['obj_dump_trash_n1'],
     },
   ],
   2: [
@@ -109,7 +98,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_1',
       minRealGapSeconds: 24,
-      milestoneObjectives: ['obj_prep_arap_tray', 'obj_get_bulb', 'obj_fix_corridor_bulb'],
+      milestoneObjectives: ['obj_fix_corridor_bulb'],
     },
     {
       id: 'musa',
@@ -122,12 +111,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_2',
       minRealGapSeconds: 250,
-      milestoneObjectives: [
-        'obj_deliver_arap_tray',
-        'obj_take_r101_trash',
-        'obj_fix_corridor_bulb',
-        'obj_night2_car',
-      ],
+      milestoneObjectives: ['obj_collect_dirty_plates'],
     },
   ],
   3: [
@@ -142,7 +126,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_1',
       minRealGapSeconds: 24,
-      milestoneObjectives: ['obj_get_fuel', 'obj_strip_dirty_sheets', 'obj_prep_umidi_tray'],
+      milestoneObjectives: ['obj_drop_laundry_basket'],
     },
     {
       id: 'umidi',
@@ -155,12 +139,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_2',
       minRealGapSeconds: 260,
-      milestoneObjectives: [
-        'obj_fuel_generator',
-        'obj_start_generator',
-        'obj_run_washer_cycle',
-        'obj_boiler_pressure',
-      ],
+      milestoneObjectives: ['obj_stock_clean_shelf'],
     },
   ],
   4: [
@@ -175,11 +154,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_1',
       minRealGapSeconds: 24,
-      milestoneObjectives: [
-        'obj_get_archive_key',
-        'obj_sweep_north_wing',
-        'obj_housekeeping_bed',
-      ],
+      milestoneObjectives: ['obj_sweep_north_wing'],
     },
     {
       id: 'adav',
@@ -192,12 +167,7 @@ export const NIGHT_GUEST_CONFIGS: Record<number, GuestArrivalConfig[]> = {
       waitSlot: [0.0, 0, 9.25],
       recepNode: 'recep_wait_2',
       minRealGapSeconds: 260,
-      milestoneObjectives: [
-        'obj_find_memud_item',
-        'obj_find_rauf_file',
-        'obj_repair_phone_line',
-        'obj_check_elevator',
-      ],
+      milestoneObjectives: ['obj_check_elevator', 'obj_check_heater_tank'],
     },
   ],
   5: [],
@@ -576,17 +546,22 @@ export class NPCManager {
       if (esrefInt) esrefInt.enabled = Boolean(flags.has_last_page);
     }
 
-    // Night 3 Story Event: Ümidi disappears down to Basement secret tunnel after blackout/restoration
+    // Night 3 Story Event: Ümidi investigates the basement secret tunnel ONLY AFTER he arrived, talked & received his order
     if (this.night === 3) {
       const umidi = this.actors.get('umidi');
-      if (umidi && flags.night3_power_restored && !flags.obj_find_umidi_done && umidi.state !== 'Missing') {
-        if (umidi.checkedIn || !umidi.spawnPending) {
-          umidi.state = 'Missing';
-          umidi.previousState = 'Missing';
-          umidi.navPath = [];
-          // Story: someone pushed the archive shelf shut behind him while investigating the basement signal
-          this.setActorPose('umidi', true, -9.0, -3.6, -22.5, Math.PI, interaction);
-        }
+      if (
+        umidi &&
+        flags.night3_power_restored &&
+        flags.talked_umidi &&
+        flags.umidi_order_delivered &&
+        !flags.obj_find_umidi_done &&
+        umidi.state !== 'Missing'
+      ) {
+        umidi.state = 'Missing';
+        umidi.previousState = 'Missing';
+        umidi.navPath = [];
+        // Story: someone pushed the archive shelf shut behind him while investigating the basement signal
+        this.setActorPose('umidi', true, -9.0, -3.6, -22.5, Math.PI, interaction);
       } else if (umidi && flags.obj_find_umidi_done && umidi.state === 'Missing') {
         // Rescued! Physically walks back upstairs once secret shelf is open
         umidi.state = 'WalkingToRoom';
@@ -644,7 +619,12 @@ export class NPCManager {
     a.checkedIn = true;
     a.navPath = [];
 
-    if (a.state === 'CheckingIn' || a.state === 'WalkingToReception') {
+    if (
+      a.state === 'CheckingIn' ||
+      a.state === 'WalkingToReception' ||
+      a.state === 'EnteringHotel' ||
+      a.state === 'OutsideHotel'
+    ) {
       a.state = 'WalkingToRoom';
     } else if (a.state === 'Talking') {
       a.previousState = 'WalkingToRoom';
@@ -762,15 +742,16 @@ export class NPCManager {
       this.completedMilestonesThisWindow.clear();
     }
 
-    // Extra safety: never allow two guests in the door/reception arrival pipeline simultaneously
+    // Extra safety: never allow two un-checked-in guests in the door/reception arrival pipeline simultaneously
     for (const a of this.actors.values()) {
       if (!a.visible || a.checkedOut || a.state === 'CheckedOut' || a.state === 'Dead') continue;
+      if (a.checkedIn && a.hasRoomKey) continue;
       if (
         a.state === 'OutsideHotel' ||
         a.state === 'EnteringHotel' ||
         a.state === 'WalkingToReception' ||
         a.state === 'CheckingIn' ||
-        (a.state === 'Talking' && !a.checkedIn)
+        a.state === 'Talking'
       ) {
         return true;
       }
@@ -790,11 +771,24 @@ export class NPCManager {
     configs: GuestArrivalConfig[],
     ctx: NpcUpdateContext,
   ): boolean {
-    // Previous guest in arrival order must already be checked in before next guest arrives
+    // Reconcile prior guest check-in state if their objective was completed (e.g. after save/load)
     if (cfg.arrivalOrder > 1) {
       const prevCfg = configs.find((c) => c.arrivalOrder === cfg.arrivalOrder - 1);
       if (prevCfg) {
         const prevActor = this.actors.get(prevCfg.id);
+        const prevDoneObjective: Record<string, string> = {
+          emre: 'obj_pms_checkin_emre',
+          berk: 'obj_talk_berk_n1',
+          arapkavuncu: 'obj_talk_arapkavuncu_n2',
+          musa: 'obj_night2_guests',
+          muyitdin: 'obj_talk_muyitdin_n3',
+          umidi: 'obj_night3_talk',
+          memud: 'obj_talk_memud_n4',
+        };
+        const objKey = prevDoneObjective[prevCfg.id];
+        if (prevActor && !prevActor.checkedIn && objKey && this.isDone(ctx, objKey)) {
+          this.grantRoomKey(prevCfg.id);
+        }
         if (!prevActor || !prevActor.checkedIn) {
           return false;
         }
@@ -808,120 +802,61 @@ export class NPCManager {
           this.isDone(ctx, 'obj_recep_lights') &&
           this.isDone(ctx, 'obj_read_note') &&
           this.isDone(ctx, 'obj_check_pms_n1') &&
-          this.isDone(ctx, 'obj_sweep_lobby')
+          this.isDone(ctx, 'obj_sweep_lobby') &&
+          this.isDone(ctx, 'obj_mop_reception')
         );
       }
       if (cfg.id === 'berk') {
-        const hasCleaningDone =
-          this.isDone(ctx, 'obj_mop_reception') ||
-          this.isDone(ctx, 'obj_empty_bin_n1') ||
-          this.isDone(ctx, 'obj_wipe_tables_n1');
-        return this.isDone(ctx, 'obj_pms_checkin_emre') && hasCleaningDone;
+        return (
+          this.isDone(ctx, 'obj_pms_checkin_emre')
+        );
       }
       if (cfg.id === 'esref') {
-        const hasDeliverOrDump =
-          this.isDone(ctx, 'obj_deliver_berk_tray') ||
-          this.isDone(ctx, 'obj_dump_trash_n1');
-        const allCleanDone =
-          this.isDone(ctx, 'obj_mop_reception') &&
-          this.isDone(ctx, 'obj_empty_bin_n1') &&
-          this.isDone(ctx, 'obj_dump_trash_n1') &&
-          this.isDone(ctx, 'obj_wipe_tables_n1');
-        const postBerkProgress =
-          this.completedMilestonesThisWindow.size >= 1 &&
-          (this.isDone(ctx, 'obj_mop_reception') ||
-            this.isDone(ctx, 'obj_wipe_tables_n1') ||
-            this.isDone(ctx, 'obj_dump_trash_n1'));
-        return hasDeliverOrDump || postBerkProgress || allCleanDone;
+        return (
+          this.isDone(ctx, 'obj_deliver_berk_tray') &&
+          this.isDone(ctx, 'obj_dump_trash_n1')
+        );
       }
     }
 
     if (this.night === 2) {
       if (cfg.id === 'arapkavuncu') {
-        return [
-          'obj_prep_arap_tray',
-          'obj_get_bulb',
-          'obj_fix_corridor_bulb',
-          'obj_take_clean_towel',
-          'obj_collect_dirty_plates',
-          'obj_take_r101_trash',
-        ].some((id) => this.isDone(ctx, id));
+        return this.isDone(ctx, 'obj_fix_corridor_bulb');
       }
       if (cfg.id === 'musa') {
-        const hasStepTask = [
-          'obj_deliver_arap_tray',
-          'obj_fix_corridor_bulb',
-          'obj_take_r101_trash',
-          'obj_night2_car',
-          'obj_deliver_musa_towel',
-          'obj_collect_dirty_plates',
-        ].some((id) => this.isDone(ctx, id));
         return (
-          hasStepTask &&
-          (this.completedMilestonesThisWindow.size >= 1 ||
-            this.isDone(ctx, 'obj_deliver_arap_tray') ||
-            this.isDone(ctx, 'obj_night2_car'))
+          this.isDone(ctx, 'obj_deliver_arap_tray') &&
+          this.isDone(ctx, 'obj_collect_dirty_plates')
         );
       }
     }
 
     if (this.night === 3) {
       if (cfg.id === 'muyitdin') {
-        return [
-          'obj_get_fuel',
-          'obj_fuel_generator',
-          'obj_strip_dirty_sheets',
-          'obj_prep_umidi_tray',
-          'obj_boiler_pressure',
-          'obj_water_valve',
-        ].some((id) => this.isDone(ctx, id));
+        return this.isDone(ctx, 'obj_drop_laundry_basket');
       }
       if (cfg.id === 'umidi') {
-        const hasStepTask = [
-          'obj_fuel_generator',
-          'obj_start_generator',
-          'obj_restore_power',
-          'obj_run_washer_cycle',
-          'obj_boiler_pressure',
-        ].some((id) => this.isDone(ctx, id));
         return (
-          hasStepTask &&
-          (this.completedMilestonesThisWindow.size >= 1 ||
-            this.isDone(ctx, 'obj_start_generator'))
+          this.isDone(ctx, 'obj_restore_power') &&
+          this.isDone(ctx, 'obj_stock_clean_shelf')
         );
       }
     }
 
     if (this.night === 4) {
       if (cfg.id === 'memud') {
-        return [
-          'obj_get_archive_key',
-          'obj_sweep_north_wing',
-          'obj_housekeeping_bed',
-          'obj_unclog_sink',
-          'obj_wipe_bathroom',
-          'obj_repair_phone_line',
-          'obj_check_elevator',
-        ].some((id) => this.isDone(ctx, id));
+        return this.isDone(ctx, 'obj_sweep_north_wing');
       }
       if (cfg.id === 'adav') {
-        const hasStepTask = [
-          'obj_find_memud_item',
-          'obj_find_rauf_file',
-          'obj_repair_phone_line',
-          'obj_check_elevator',
-          'obj_wipe_bathroom',
-          'obj_housekeeping_bed',
-        ].some((id) => this.isDone(ctx, id));
         return (
-          hasStepTask &&
-          (this.completedMilestonesThisWindow.size >= 1 ||
-            this.isDone(ctx, 'obj_find_rauf_file'))
+          this.isDone(ctx, 'obj_find_memud_item') &&
+          this.isDone(ctx, 'obj_check_elevator') &&
+          this.isDone(ctx, 'obj_check_heater_tank')
         );
       }
     }
 
-    return cfg.milestoneObjectives.some((id) => this.isDone(ctx, id));
+    return cfg.milestoneObjectives.every((id) => this.isDone(ctx, id));
   }
 
   private stepArrivalScheduler(ctx: NpcUpdateContext): void {
@@ -950,20 +885,25 @@ export class NPCManager {
       return;
     }
 
-    this.scheduler.realGapElapsed += ctx.dt;
-
     // Guests only arrive after prerequisite quest milestones & prior guest check-in are complete
     const gateMet = this.isSequentialGuestGateMet(cfg, configs, ctx);
-    const minPacingWait = cfg.arrivalOrder === 1 ? 3 : 6;
+    if (!gateMet) {
+      this.scheduler.realGapElapsed = 0;
+      if (ctx.shiftMinutes >= nextEntry.arrivalMinutes) {
+        nextEntry.checkInState = 'waiting_car';
+      }
+      return;
+    }
 
-    if (gateMet && this.scheduler.realGapElapsed >= minPacingWait) {
+    this.scheduler.realGapElapsed += ctx.dt;
+    const minPacingWait = cfg.arrivalOrder === 1 ? 0.8 : 1.0;
+
+    if (this.scheduler.realGapElapsed >= minPacingWait) {
       if (ctx.shiftMinutes < cfg.arrivalMinutes) {
         ctx.onAdvanceClockTo?.(cfg.arrivalMinutes);
       }
       this.scheduler.lastArrivalCompletedAt = ctx.shiftMinutes;
       this.activateSpawn(actor, ctx.interaction);
-    } else if (ctx.shiftMinutes >= nextEntry.arrivalMinutes) {
-      nextEntry.checkInState = 'waiting_car';
     }
   }
 
@@ -1291,8 +1231,8 @@ export class NPCManager {
       }
     }
 
-    // Long wait reaction after 28s unanswered
-    if (a.doorWaitTimer > 28 && a.impatientAction === 'none') {
+    // Long wait reaction after 45s unanswered
+    if (a.doorWaitTimer > 45 && a.impatientAction === 'none') {
       if (a.id === 'esref' || a.id === 'arapkavuncu') {
         a.impatientAction = 'returned_to_car';
       } else {
@@ -1442,7 +1382,7 @@ export class NPCManager {
     const canTraverseDoor = (doorId: string) => {
       if (doorId === 'front_door') {
         const fd = doors.get('front_door');
-        return Boolean(fd && !fd.locked && (fd.isOpen || a.state === 'LeavingHotel'));
+        return Boolean(fd && !fd.locked && (fd.isOpen || a.state === 'LeavingHotel' || a.hasRoomKey));
       }
       const d = doors.get(doorId);
       if (!d) return true;
@@ -1525,9 +1465,9 @@ export class NPCManager {
       }
     }
 
-    // Auto-open interior unlocked/keyed doors along path when approaching
+    // Auto-open interior unlocked/keyed doors (and unlocked front_door if already checked-in) along path
     doors.forEach((door, dId) => {
-      if (dId === 'front_door') return; // guests never force front_door from outside
+      if (dId === 'front_door' && !a.hasRoomKey) return;
       const dDoor = Math.hypot(
         pos.x - door.pivot.position.x,
         pos.z - door.pivot.position.z,
@@ -1748,7 +1688,7 @@ export class NPCManager {
           o.mesh.position.z - door.pivot.position.z,
         ) < 1.65,
     );
-    if (aDoor > 1.35 && pDoor > 1.45 && !otherNpcNear) {
+    if (aDoor > 1.35 && pDoor > 2.8 && !ctx.playerBusy && !otherNpcNear) {
       door.isOpen = false;
       door.targetAngle = 0;
       door.collider.active = true;

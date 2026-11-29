@@ -3,6 +3,7 @@ import {
   FoodOrder,
   GuestId,
   HeldToolType,
+  KitchenSlipSummary,
   PmsState,
   RepairPuzzleId,
   RoomPersistState,
@@ -20,10 +21,14 @@ import {
 } from '../world/HotelProps';
 import { buildRotaryPhone } from '../world/PropsAndCharacters';
 import { createPSXMaterial } from '../world/PSXMaterial';
+import { KitchenWorkSystem } from './KitchenWorkSystem';
 
 export interface WorkCallbacks {
   onShowToast: (msg: string) => void;
   onCompleteObjective: (objId: string) => void;
+  isObjectiveUnlocked?: (objId: string) => boolean;
+  isObjectiveCompleted?: (objId: string) => boolean;
+  isQuestActive?: (questId: string) => boolean;
   onAdjustStats: (effects: {
     ruleCompliance?: number;
     guestRelations?: number;
@@ -39,6 +44,8 @@ export interface WorkCallbacks {
   onOpenKitchen: () => void;
   onOpenRepair: (puzzleId: RepairPuzzleId, title: string, contextId?: string) => void;
   onOpenRoomKnock: (order: FoodOrder, doorId: string) => void;
+  onOpenDoorById?: (doorId: string) => void;
+  onTrayAssembledFromKitchen?: (order: FoodOrder) => void;
   onLightingChange: (patch: {
     receptionLights?: boolean;
     corridorBulbFixed?: boolean;
@@ -59,7 +66,14 @@ export interface WorkCallbacks {
       | 'switch'
       | 'switch_off'
       | 'pickup'
-      | 'locked',
+      | 'locked'
+      | 'chop'
+      | 'pour'
+      | 'kettle_boil'
+      | 'toaster'
+      | 'plate'
+      | 'fridge_open'
+      | 'fridge_close',
   ) => void;
 }
 
@@ -223,6 +237,7 @@ export class HotelWorkSystem {
   private collectedDirtyPlateIds = new Set<string>();
   private horrorEventTimer = 0;
   private activeHorrorKind: string | null = null;
+  private kitchen!: KitchenWorkSystem;
 
   public mopWetness = 100;
   public heldTool: HeldToolType = 'none';
@@ -250,6 +265,19 @@ export class HotelWorkSystem {
     this.interaction = interaction;
     this.cb = cb;
     this.buildWorldWorkObjects();
+  }
+
+  private isUnlocked(objId: string): boolean {
+    return this.cb.isObjectiveUnlocked ? this.cb.isObjectiveUnlocked(objId) : true;
+  }
+
+  private isCompleted(objId: string): boolean {
+    return this.cb.isObjectiveCompleted ? this.cb.isObjectiveCompleted(objId) : false;
+  }
+
+  private blockLockedAction(msg = 'Önce aktif görevi tamamla.'): void {
+    this.cb.playSound('locked');
+    this.cb.onShowToast(msg);
   }
 
   private buildWorldWorkObjects(): void {
@@ -283,7 +311,7 @@ export class HotelWorkSystem {
 
     // 2. TOOL PICKUPS: Mop & Bucket (Çamaşır Odası), Cloth (Mutfak), Bulb & Fuel (Depo)
     this.addMopAndBucket(4.1, 0, -13.1);
-    this.addToolPickup('temizlik_bezi', 'Mikrofiber Temizlik Bezini al', -10.2, 0.96, -8.5, 'cloth');
+    this.addToolPickup('temizlik_bezi', 'Mikrofiber Temizlik Bezini al', -10.2, 0.96, -8.08, 'cloth');
     this.addToolPickup('yedek_ampul', 'Yedek Koridor Ampulünü (60W) al', -6.45, 0.93, -11.4, 'bulb');
     this.addToolPickup('yakit_bidonu', 'Dizel Yakıt Bidonunu al', -7.1, 0, -6.9, 'jerrycan');
 
@@ -345,9 +373,9 @@ export class HotelWorkSystem {
       onInteract: () => this.interactDumpster(),
     });
 
-    // 8. KITCHEN PREP STATION & DIRTY PLATES
+    // 8. KITCHEN PREP STATION (WALL ORDER BOARD + PHYSICAL 3D COOKING SYSTEM) & DIRTY PLATES
     const orderBoard = new THREE.Group();
-    orderBoard.position.set(-15.8, 1.32, -7.5);
+    orderBoard.position.set(-16.86, 1.54, -7.5);
     const boardBacking = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.92), woodMat);
     const ticketMat = createPSXMaterial({ color: 0xd6cfb8, roughness: 0.9 });
     const railMat = createPSXMaterial({ color: 0x82888c, metalness: 0.7, roughness: 0.35 });
@@ -362,34 +390,40 @@ export class HotelWorkSystem {
     }
     this.scene.add(orderBoard);
 
-    const pot = new THREE.Group();
-    pot.position.set(-15.7, 0.96, -6.7);
-    const potBody = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.22, 10), metalMat);
-    potBody.position.y = 0.11;
-    const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 10), metalMat);
-    potLid.position.y = 0.23;
-    const lidKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.04, 6), woodMat);
-    lidKnob.position.y = 0.26;
-    for (const sz of [-0.21, 0.21]) {
-      const h = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.06), metalMat);
-      h.position.set(0, 0.17, sz);
-      pot.add(h);
-    }
-    pot.add(potBody, potLid, lidKnob);
-    this.scene.add(pot);
-
     this.interaction.register({
       id: 'work_kitchen_station',
       mesh: orderBoard,
       type: 'kitchen',
       enabled: true,
       maxDistance: 3.0,
-      getPrompt: () => '[E] Sipariş Fişlerini Gör & Yemek/İçecek Hazırla',
+      getPrompt: () => '[E] Mutfak Sipariş Fişlerini İncele',
       onInteract: () => this.cb.onOpenKitchen(),
     });
 
+    this.kitchen = new KitchenWorkSystem(this.scene, this.interaction, {
+      getHeldTool: () => this.heldTool,
+      setHeldTool: (tool) => this.cb.onEquipTool(tool),
+      getPowerOutage: () => this.powerOutage,
+      getActivePendingOrder: () => this.getActivePendingKitchenOrder(),
+      onOrderTrayPickedUp: (order) => {
+        const assembled = this.assembleTrayOrder(order.id);
+        if (assembled) {
+          this.cb.onTrayAssembledFromKitchen?.(assembled);
+        }
+      },
+      onShowToast: (msg) => this.cb.onShowToast(msg),
+      onTriggerAnim: (kind) => this.cb.onTriggerAnim(kind),
+      playSound: (kind) => {
+        if (kind === 'blocked') {
+          this.cb.playSound('locked');
+        } else {
+          this.cb.playSound(kind);
+        }
+      },
+    });
+
     this.addDirtyPlate('dirty_rest_1', -10.0, 0.83, 1.2, 'Restoran Masası');
-    this.addDirtyPlate('dirty_corr_201', -3.35, 3.62, -7.2, 'Oda 201 Kapı Önü');
+    this.addDirtyPlate('dirty_corr_201', -2.15, 3.62, -7.0, 'Oda 201 Kapı Önü');
 
     // 9. LAUNDRY ROOM: Basket, Animated Washer, Clean Shelf
     const basket = buildLaundryBasketProp();
@@ -448,11 +482,11 @@ export class HotelWorkSystem {
     });
 
     // 10. GUEST ROOM HOUSEKEEPING, BATHROOMS, KNOCK POINTS & CLUES
-    this.buildRoomHousekeeping('101', -9.2, 0, -20.5, -5.8, -16.2, -5.15, -18.5, 'r101_door', 'eski_fotograf_2010', 0);
-    this.buildRoomHousekeeping('102', 9.2, 0, -21.2, 6.2, -22.2, 5.15, -20.5, 'r102_door', 'kayip_oda_anahtari', 0);
-    this.buildRoomHousekeeping('201', -8.8, 3.6, -6.2, -9.8, -9.2, -3.15, -6.0, 'r201_door', 'memud_kayip_defteri', Math.PI / 2);
-    this.buildRoomHousekeeping('202', 8.8, 3.6, -6.2, 9.8, -9.2, 3.15, -6.0, 'r202_door', undefined, -Math.PI / 2);
-    this.buildRoomHousekeeping('203', -8.8, 3.6, -15.2, -9.8, -19.0, -3.15, -15.0, 'r203_door', 'eski_fotograf_2010', Math.PI / 2);
+    this.buildRoomHousekeeping('101', -9.2, 0, -20.5, -5.8, -16.2, -4.85, -18.5, 'r101_door', 'eski_fotograf_2010', 0);
+    this.buildRoomHousekeeping('102', 9.2, 0, -21.2, 6.2, -22.2, 4.85, -20.5, 'r102_door', 'kayip_oda_anahtari', 0);
+    this.buildRoomHousekeeping('201', -8.8, 3.6, -6.2, -9.8, -9.2, -2.85, -6.0, 'r201_door', 'memud_kayip_defteri', Math.PI / 2);
+    this.buildRoomHousekeeping('202', 8.8, 3.6, -6.2, 9.8, -9.2, 2.85, -6.0, 'r202_door', undefined, -Math.PI / 2);
+    this.buildRoomHousekeeping('203', -8.8, 3.6, -15.2, -9.8, -19.0, -2.85, -15.0, 'r203_door', 'eski_fotograf_2010', Math.PI / 2);
 
     // 11. MAINTENANCE & REPAIR FIXTURES (covering all 15 mechanics!)
     this.addRepairFixture('repair_corridor_bulb', 'bulb_corridor', '1. Kat Koridor Lambasını Değiştir', 2.86, 1.38, -11.5, -Math.PI / 2);
@@ -484,6 +518,10 @@ export class HotelWorkSystem {
       enabled: true,
       getPrompt: () => '[E] Paspas ve Su Kovasını al',
       onInteract: () => {
+        if (!this.isUnlocked('obj_get_mop')) {
+          this.blockLockedAction();
+          return;
+        }
         g.visible = false;
         this.mopWetness = 100;
         this.cb.onGiveItem('paspas_kova');
@@ -515,6 +553,30 @@ export class HotelWorkSystem {
       enabled: true,
       getPrompt: () => `[E] ${prompt}`,
       onInteract: () => {
+        if (itemId === 'temizlik_bezi') {
+          if (!this.isUnlocked('obj_get_cloth') || (this.currentNight === 1 && !this.isCompleted('obj_talk_esref_n1'))) {
+            this.blockLockedAction(
+              this.currentNight === 1 && this.isUnlocked('obj_get_cloth')
+                ? 'Önce gece gelen son müşteriyle konuş.'
+                : 'Önce aktif görevi tamamla.',
+            );
+            return;
+          }
+        } else if (itemId === 'yedek_ampul') {
+          if (!this.isUnlocked('obj_get_bulb')) {
+            this.blockLockedAction();
+            return;
+          }
+        } else if (itemId === 'yakit_bidonu') {
+          if (!this.isUnlocked('obj_get_fuel') || (this.currentNight === 3 && !this.isCompleted('obj_talk_muyitdin_n3'))) {
+            this.blockLockedAction(
+              this.currentNight === 3 && this.isUnlocked('obj_get_fuel')
+                ? 'Önce kapıya gelen müşteriyle konuş.'
+                : 'Önce aktif görevi tamamla.',
+            );
+            return;
+          }
+        }
         mesh.visible = false;
         this.cb.onGiveItem(itemId);
         this.cb.onEquipTool(equip);
@@ -546,12 +608,18 @@ export class HotelWorkSystem {
       type: 'mop',
       enabled: true,
       getPrompt: () => {
+        if (id === 'tap_kitchen' && this.heldTool === 'kit_kettle_empty') {
+          return '[E] Mutfak Evyesi: Su ısıtıcısını suyla doldur';
+        }
         if (acceptsDirtyPlates && this.dirtyPlatesPickedUp > 0) {
           return `[E] Toplanan kirli tabakları evyede yıka (${this.dirtyPlatesPickedUp})`;
         }
         return `[E] ${label}`;
       },
       onInteract: () => {
+        if (id === 'tap_kitchen' && this.kitchen.handleKitchenSinkAction()) {
+          return;
+        }
         this.cb.playSound('water');
         if (acceptsDirtyPlates && this.dirtyPlatesPickedUp > 0) {
           this.dirtyPlatesPickedUp = 0;
@@ -768,6 +836,10 @@ export class HotelWorkSystem {
       enabled: true,
       getPrompt: () => `[E] Kirli tabağı topla (${label})`,
       onInteract: () => {
+        if (!this.isUnlocked('obj_collect_dirty_plates')) {
+          this.blockLockedAction();
+          return;
+        }
         grp.visible = false;
         const inter = this.interaction.getById(`work_${id}`);
         if (inter) inter.enabled = false;
@@ -895,6 +967,14 @@ export class HotelWorkSystem {
       type: 'bed',
       enabled: true,
       getPrompt: () => {
+        if (
+          roomNumber === '201' &&
+          this.isUnlocked('obj_find_memud_item') &&
+          !this.isCompleted('obj_find_memud_item') &&
+          !room.clueFound
+        ) {
+          return '[E] Oda 201: Yatak çevresinde Memud’un kayıp defterini ara';
+        }
         if (room.bedStep === 0) return `[E] Oda ${roomNumber}: Kirli çarşafı çıkar (ve yatak altına bak)`;
         if (room.bedStep === 1) return `[E] Oda ${roomNumber}: Temiz çarşafı yerleştir`;
         if (room.bedStep === 2) return `[E] Oda ${roomNumber}: Yastıkları ve su şişesini düzenle`;
@@ -918,13 +998,13 @@ export class HotelWorkSystem {
       onInteract: () => this.interactRoomBath(room),
     });
 
-    // Door Delivery / Knock plaque mounted cleanly on side door jamb
+    // Door Delivery / Knock plaque mounted cleanly on corridor-side door jamb
     const knockMarker = new THREE.Group();
     knockMarker.position.set(doorOutsideX, y + 1.35, doorOutsideZ - 0.9);
     const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.12), brass);
     const knockerRing = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 5, 8), createPSXMaterial({ color: 0x2b241c }));
     knockerRing.rotation.y = Math.PI / 2;
-    knockerRing.position.set(roomNumber === '202' ? -0.03 : 0.03, -0.02, 0);
+    knockerRing.position.set(roomNumber === '102' || roomNumber === '202' ? -0.035 : 0.035, -0.02, 0);
     knockMarker.add(plaque, knockerRing);
     this.scene.add(knockMarker);
     this.interaction.register({
@@ -1056,6 +1136,24 @@ export class HotelWorkSystem {
       getPrompt: () =>
         this.repairedIds.has(id) ? `${title} (Onarıldı)` : `[E] ${title}`,
       onInteract: () => {
+        const repairObjMap: Partial<Record<RepairPuzzleId, string>> = {
+          bulb_corridor: 'obj_fix_corridor_bulb',
+          generator_fuel: 'obj_fuel_generator',
+          boiler_pressure: 'obj_boiler_pressure',
+          water_valve: 'obj_water_valve',
+          elevator_fault: 'obj_check_elevator',
+          heater_check: 'obj_check_heater_tank',
+          water_tank: 'obj_check_heater_tank',
+          phone_line: 'obj_repair_phone_line',
+          door_lock: 'obj_fix_front_lock',
+          emergency_lights: 'obj_enable_emergency_lights',
+          cctv_system: 'obj_fix_cctv',
+        };
+        const reqObj = repairObjMap[puzzleId];
+        if (!this.repairedIds.has(id) && reqObj && !this.isUnlocked(reqObj)) {
+          this.blockLockedAction();
+          return;
+        }
         if (puzzleId === 'bulb_corridor' && !this.cb.hasItem('yedek_ampul') && !this.repairedIds.has(id)) {
           this.cb.playSound('locked');
           this.cb.onShowToast('Önce Depo’dan Yedek Koridor Ampulü (60W) almalısın.');
@@ -1126,7 +1224,7 @@ export class HotelWorkSystem {
     );
     gpNote.position.y = 0.03;
     this.ghostPlateGroup.add(gpPlate, gpNote);
-    this.ghostPlateGroup.position.set(-10.2, 0.96, -10.2);
+    this.ghostPlateGroup.position.set(-10.52, 0.96, -9.25);
     this.ghostPlateGroup.visible = false;
     this.scene.add(this.ghostPlateGroup);
 
@@ -1173,6 +1271,10 @@ export class HotelWorkSystem {
   // PHYSICAL WORK ACTIONS
   // =========================================================================
   private toggleReceptionLights(): void {
+    if (!this.pms.receptionLightsOn && this.currentNight === 1 && !this.isCompleted('obj_answer_phone')) {
+      this.blockLockedAction('Önce resepsiyonda çalan telefonu cevapla.');
+      return;
+    }
     this.pms.receptionLightsOn = !this.pms.receptionLightsOn;
     this.cb.playSound(this.pms.receptionLightsOn ? 'switch' : 'switch_off');
     this.cb.onLightingChange({ receptionLights: this.pms.receptionLightsOn });
@@ -1184,6 +1286,26 @@ export class HotelWorkSystem {
 
   public performCleanStroke(patch: CleanPatch): void {
     if (patch.cleaned) return;
+
+    if (patch.id.startsWith('sweep_lobby') && !this.isUnlocked('obj_sweep_lobby')) {
+      this.blockLockedAction();
+      return;
+    }
+    if (patch.id.startsWith('mop_recep') && !this.isUnlocked('obj_mop_reception')) {
+      this.blockLockedAction();
+      return;
+    }
+    if (
+      patch.id.startsWith('wipe_table') &&
+      (!this.isUnlocked('obj_wipe_tables_n1') || !this.isCompleted('obj_get_cloth'))
+    ) {
+      this.blockLockedAction();
+      return;
+    }
+    if (patch.id.startsWith('sweep_north') && !this.isUnlocked('obj_sweep_north_wing')) {
+      this.blockLockedAction();
+      return;
+    }
 
     if (patch.kind === 'sweep') {
       if (!this.cb.hasItem('supurge')) {
@@ -1231,19 +1353,29 @@ export class HotelWorkSystem {
       if (inter) inter.enabled = false;
       this.cb.onAdjustStats({ ruleCompliance: 3 });
 
-      if (patch.id === 'sweep_lobby_mud') {
-        this.cb.onCompleteObjective('obj_sweep_lobby');
-        this.eerieFootprintsGroup.visible = true;
-        this.cb.onTriggerHorror('footprints');
-        this.cb.onShowToast('Lobi temizlendi... Ama arkanda taze ıslak ayak izleri belirdi!');
+      const lobbyPatchIds = ['sweep_lobby_mud', 'sweep_lobby_leaves', 'sweep_lobby_paper'];
+      const lobbyDoneCount = lobbyPatchIds.filter((k) => this.patches.get(k)?.cleaned).length;
+      const allLobbyDone = lobbyDoneCount === lobbyPatchIds.length;
+
+      if (patch.id.startsWith('sweep_lobby')) {
+        if (allLobbyDone) {
+          this.cb.onCompleteObjective('obj_sweep_lobby');
+          this.eerieFootprintsGroup.visible = true;
+          this.cb.onTriggerHorror('footprints');
+          this.cb.onShowToast('Lobi tamamen süpürüldü... Ama arkanda taze ıslak ayak izleri belirdi!');
+        } else {
+          this.cb.onShowToast(`Lobi süpürülüyor (${lobbyDoneCount}/${lobbyPatchIds.length} leke temizlendi).`);
+        }
       } else if (patch.id.startsWith('mop_recep')) {
-        const bothDone =
-          this.patches.get('mop_recep_1')?.cleaned &&
-          this.patches.get('mop_recep_2')?.cleaned;
-        if (bothDone) {
+        const recepDoneCount = ['mop_recep_1', 'mop_recep_2'].filter(
+          (k) => this.patches.get(k)?.cleaned,
+        ).length;
+        if (recepDoneCount >= 2) {
           this.cb.onCompleteObjective('obj_mop_reception');
           this.cb.onShowToast('Resepsiyon zemini paspaslandı (+8 Kural Uyumu).');
           this.cb.onAdjustStats({ ruleCompliance: 5 });
+        } else {
+          this.cb.onShowToast(`Resepsiyon paspaslanıyor (${recepDoneCount}/2 leke temizlendi).`);
         }
       } else if (patch.id.startsWith('wipe_table')) {
         const wipedCount = ['wipe_table_1', 'wipe_table_2', 'wipe_table_3'].filter(
@@ -1253,18 +1385,22 @@ export class HotelWorkSystem {
           this.cb.onCompleteObjective('obj_wipe_tables_n1');
           this.cb.onShowToast('Restoran masaları tertemiz oldu (+6 Kural Uyumu).');
           this.cb.onAdjustStats({ ruleCompliance: 6 });
+        } else {
+          this.cb.onShowToast(`Restoran masası silindi (${wipedCount}/2 masa).`);
         }
       } else if (patch.id.startsWith('sweep_north')) {
-        const northDone =
-          this.patches.get('sweep_north_1')?.cleaned &&
-          this.patches.get('sweep_north_2')?.cleaned;
-        if (northDone) {
+        const northDoneCount = ['sweep_north_1', 'sweep_north_2'].filter(
+          (k) => this.patches.get(k)?.cleaned,
+        ).length;
+        if (northDoneCount >= 2) {
           this.cb.onCompleteObjective('obj_sweep_north_wing');
           this.corridorShadowGroup.visible = true;
           this.activeHorrorKind = 'corridor_shadow';
           this.horrorEventTimer = 3.2;
           this.cb.onTriggerHorror('corridor_shadow');
           this.cb.onShowToast('Kuzey kanadının sonunda bir gölge belirdi!');
+        } else {
+          this.cb.onShowToast(`Kuzey kanadı süpürülüyor (${northDoneCount}/2 öbek).`);
         }
       } else {
         this.cb.onShowToast(`${patch.zone} temizlendi.`);
@@ -1301,6 +1437,16 @@ export class HotelWorkSystem {
 
   private interactTrashBin(bin: TrashBin): void {
     if (bin.emptied) return;
+    if (bin.id === 'bin_101') {
+      if (!this.isUnlocked('obj_take_r101_trash')) {
+        this.blockLockedAction();
+        return;
+      }
+    } else if (!this.isUnlocked('obj_empty_bin_n1')) {
+      this.blockLockedAction();
+      return;
+    }
+
     if (!bin.lidOpen) {
       bin.lidOpen = true;
       bin.lid.rotation.x = -1.1;
@@ -1314,7 +1460,7 @@ export class HotelWorkSystem {
     }
 
     bin.emptied = true;
-    bin.refillTimer = 75;
+    bin.refillTimer = 0;
     bin.bagMesh.visible = false;
     this.heldTrashSourceBinId = bin.id;
     this.cb.playSound('trash');
@@ -1328,6 +1474,16 @@ export class HotelWorkSystem {
   }
 
   private interactDumpster(): void {
+    if (
+      !this.dumpsterOpen &&
+      this.heldTool !== 'trash_bag' &&
+      !this.isUnlocked('obj_dump_trash_n1') &&
+      !this.isUnlocked('obj_take_r101_trash')
+    ) {
+      this.blockLockedAction();
+      return;
+    }
+
     if (!this.dumpsterOpen) {
       this.dumpsterOpen = true;
       this.dumpsterLid.rotation.z = 1.15;
@@ -1341,9 +1497,10 @@ export class HotelWorkSystem {
       this.cb.playSound('trash');
       this.cb.onEquipTool('none');
       this.cb.onAdjustStats({ ruleCompliance: 5 });
-      this.cb.onCompleteObjective('obj_dump_trash_n1');
       if (this.heldTrashSourceBinId === 'bin_101') {
         this.cb.onCompleteObjective('obj_take_r101_trash');
+      } else {
+        this.cb.onCompleteObjective('obj_dump_trash_n1');
       }
       this.heldTrashSourceBinId = null;
 
@@ -1362,27 +1519,62 @@ export class HotelWorkSystem {
   }
 
   private interactRoomBed(room: RoomHousekeeping, clueItem?: string): void {
+    // Night 4 Quest 31: Memud's lost ledger in Room 201 works even if Room 201 bed was already stripped/made earlier
+    if (
+      room.roomNumber === '201' &&
+      this.isUnlocked('obj_find_memud_item') &&
+      !this.isCompleted('obj_find_memud_item') &&
+      !room.clueFound
+    ) {
+      room.clueFound = true;
+      this.cb.playSound('pickup');
+      this.cb.onGiveItem('memud_kayip_defteri', true);
+      this.cb.onCompleteObjective('obj_find_memud_item');
+      return;
+    }
+
     if (room.bedStep === 0) {
+      const canStripForSheets = this.isUnlocked('obj_strip_dirty_sheets');
+      const canStripForBedMake =
+        this.isUnlocked('obj_housekeeping_bed') &&
+        (this.currentNight !== 4 || this.isCompleted('obj_talk_memud_n4'));
+      const canSearchLostKey =
+        room.roomNumber === '102' && this.isUnlocked('obj_find_hidden_room_key');
+
+      if (!canStripForSheets && !canStripForBedMake && !canSearchLostKey) {
+        this.blockLockedAction(
+          this.currentNight === 4 && this.isUnlocked('obj_housekeeping_bed')
+            ? 'Önce kapıya gelen müşteriyle konuş.'
+            : 'Önce aktif görevi tamamla.',
+        );
+        return;
+      }
+
       room.bedStep = 1;
       room.sheetMesh.visible = false;
       this.cb.onEquipTool('laundry_bundle');
       this.heldLaundryRoom = room.roomNumber;
       this.cb.playSound('pickup');
       this.cb.onCompleteObjective('obj_strip_dirty_sheets');
-      if (clueItem && !room.clueFound) {
+
+      if (clueItem === 'kayip_oda_anahtari' && canSearchLostKey && !room.clueFound) {
         room.clueFound = true;
-        this.cb.onGiveItem(clueItem, clueItem !== 'kayip_oda_anahtari');
-        if (clueItem === 'kayip_oda_anahtari') {
-          this.cb.onCompleteObjective('obj_find_hidden_room_key');
-        } else if (clueItem === 'memud_kayip_defteri') {
-          this.cb.onCompleteObjective('obj_find_memud_item');
-        }
+        this.cb.onGiveItem('kayip_oda_anahtari', false);
+        this.cb.onCompleteObjective('obj_find_hidden_room_key');
+      } else if (clueItem === 'eski_fotograf_2010' && canStripForBedMake && !room.clueFound) {
+        room.clueFound = true;
+        this.cb.onGiveItem('eski_fotograf_2010', true);
       } else {
         this.cb.onShowToast(`Oda ${room.roomNumber} kirli çarşafları alındı.`);
       }
       return;
     }
+
     if (room.bedStep === 1) {
+      if (!this.isUnlocked('obj_housekeeping_bed') || (this.currentNight === 4 && !this.isCompleted('obj_talk_memud_n4'))) {
+        this.blockLockedAction();
+        return;
+      }
       room.bedStep = 2;
       room.sheetMesh.visible = true;
       room.sheetMesh.material = createPSXMaterial({ color: 0xe3dfd5, roughness: 0.85 });
@@ -1390,7 +1582,12 @@ export class HotelWorkSystem {
       this.cb.onShowToast('Temiz çarşaf serildi.');
       return;
     }
+
     if (room.bedStep === 2) {
+      if (!this.isUnlocked('obj_housekeeping_bed') || (this.currentNight === 4 && !this.isCompleted('obj_talk_memud_n4'))) {
+        this.blockLockedAction();
+        return;
+      }
       room.bedStep = 3;
       const cleanMat = createPSXMaterial({ color: 0xe8e5dc, roughness: 0.85 });
       room.pillowL.material = cleanMat;
@@ -1401,11 +1598,20 @@ export class HotelWorkSystem {
       this.cb.playSound('repair');
       this.cb.onAdjustStats({ ruleCompliance: 6, guestRelations: 4 });
       this.cb.onCompleteObjective('obj_housekeeping_bed');
-      this.cb.onShowToast(`Oda ${room.roomNumber} yatağı ve su şişesi düzenlendi.`);
+      if (clueItem === 'eski_fotograf_2010' && !room.clueFound) {
+        room.clueFound = true;
+        this.cb.onGiveItem('eski_fotograf_2010', true);
+      } else {
+        this.cb.onShowToast(`Oda ${room.roomNumber} yatağı ve su şişesi düzenlendi.`);
+      }
     }
   }
 
   private interactRoomBath(room: RoomHousekeeping): void {
+    if (!this.isUnlocked('obj_unclog_sink')) {
+      this.blockLockedAction();
+      return;
+    }
     if (room.bathSinkClogged) {
       this.cb.onOpenRepair('sink_clog', `Oda ${room.roomNumber} Tıkanmış Lavabo`, room.roomNumber);
       return;
@@ -1433,13 +1639,17 @@ export class HotelWorkSystem {
 
   private interactLaundryBasket(): void {
     if (this.heldTool === 'laundry_bundle') {
+      if (!this.isUnlocked('obj_drop_laundry_basket')) {
+        this.blockLockedAction();
+        return;
+      }
       this.cb.onTriggerAnim('drop');
       this.cb.onEquipTool('none');
       this.cb.playSound('pickup');
       this.cb.onCompleteObjective('obj_drop_laundry_basket');
       if (this.washerState === 'empty') {
         this.washerState = 'loaded';
-        this.cb.onShowToast('Kirli çarşaflar çamaşırhaneye bırakıldı. Makineyi çalıştırabilirsin.');
+        this.cb.onShowToast('Kirli çarşaflar çamaşırhaneye bırakıldı.');
       } else {
         this.cb.onShowToast('Kirli çarşaflar sepete bırakıldı.');
       }
@@ -1450,16 +1660,24 @@ export class HotelWorkSystem {
 
   private interactWasher(): void {
     if (this.washerState === 'empty') {
+      if (!this.isUnlocked('obj_drop_laundry_basket') && !this.isUnlocked('obj_run_washer_cycle')) {
+        this.blockLockedAction();
+        return;
+      }
       if (this.heldTool === 'laundry_bundle') {
         this.cb.onEquipTool('none');
         this.cb.onCompleteObjective('obj_drop_laundry_basket');
       }
       this.washerState = 'loaded';
       this.cb.playSound('pickup');
-      this.cb.onShowToast('Çamaşırlar makineye yüklendi. Başlatmak için tekrar [E] bas.');
+      this.cb.onShowToast('Çamaşırlar makineye yüklendi.');
       return;
     }
     if (this.washerState === 'loaded') {
+      if (!this.isUnlocked('obj_run_washer_cycle')) {
+        this.blockLockedAction();
+        return;
+      }
       this.washerState = 'running';
       this.washerTimer = 4.5;
       this.cb.playSound('washer');
@@ -1467,6 +1685,10 @@ export class HotelWorkSystem {
       return;
     }
     if (this.washerState === 'done') {
+      if (!this.isUnlocked('obj_run_washer_cycle')) {
+        this.blockLockedAction();
+        return;
+      }
       this.washerState = 'empty';
       this.cb.onEquipTool('laundry_bundle');
       this.cb.onCompleteObjective('obj_run_washer_cycle');
@@ -1482,6 +1704,10 @@ export class HotelWorkSystem {
 
   private interactCleanShelf(): void {
     if (!this.cleanTowelsStocked && this.heldTool === 'laundry_bundle') {
+      if (!this.isUnlocked('obj_stock_clean_shelf')) {
+        this.blockLockedAction();
+        return;
+      }
       this.cleanTowelsStocked = true;
       this.cleanShelfTowels.visible = true;
       this.cb.onTriggerAnim('drop');
@@ -1490,6 +1716,17 @@ export class HotelWorkSystem {
       this.cb.onAdjustStats({ ruleCompliance: 6 });
       this.cb.onCompleteObjective('obj_stock_clean_shelf');
       this.cb.onShowToast('Temiz havlular rafa yerleştirildi (+6 Kural Uyumu).');
+      return;
+    }
+    if (
+      !this.isUnlocked('obj_take_clean_towel') ||
+      (this.currentNight === 2 && !this.isCompleted('obj_night2_guests'))
+    ) {
+      this.blockLockedAction(
+        this.currentNight === 2 && this.isUnlocked('obj_take_clean_towel')
+          ? 'Önce gece gelen ikinci müşteriyle konuş.'
+          : 'Önce aktif görevi tamamla.',
+      );
       return;
     }
     this.cb.onGiveItem('temiz_havlu');
@@ -1541,6 +1778,7 @@ export class HotelWorkSystem {
         return;
       }
 
+      this.cb.onOpenDoorById?.(doorId);
       this.completeOrderDelivery(order);
       return;
     }
@@ -1580,6 +1818,27 @@ export class HotelWorkSystem {
   public assembleTrayOrder(orderId: string): FoodOrder | null {
     const order = this.orders.find((o) => o.id === orderId);
     if (!order) return null;
+    if (order.questId && this.cb.isQuestActive && !this.cb.isQuestActive(order.questId)) {
+      this.blockLockedAction();
+      return null;
+    }
+    if (order.guestId === 'berk' && !this.isCompleted('obj_talk_berk_n1')) {
+      this.blockLockedAction('Önce kapıya gelen ikinci müşteriyle konuş.');
+      return null;
+    }
+    if (order.guestId === 'arapkavuncu' && !this.isCompleted('obj_talk_arapkavuncu_n2')) {
+      this.blockLockedAction('Önce kapıya gelen müşteriyle konuş.');
+      return null;
+    }
+    if (order.guestId === 'umidi' && !this.isCompleted('obj_night3_talk')) {
+      this.blockLockedAction('Önce kapıya gelen ikinci müşteriyle konuş.');
+      return null;
+    }
+    if (order.guestId === 'adav' && !this.isCompleted('obj_night4_guests')) {
+      this.blockLockedAction('Önce kapıya gelen ikinci müşteriyle konuş.');
+      return null;
+    }
+
     order.status = 'prepared';
     this.trayOrderId = order.id;
     this.cb.playSound('cook');
@@ -1887,7 +2146,30 @@ export class HotelWorkSystem {
       r.towelDelivered = false;
       r.clueFound = false;
     });
+    this.kitchen?.importState(undefined);
     this.configureForNight(1);
+  }
+
+  private getActivePendingKitchenOrder(): FoodOrder | null {
+    const isOrderReady = (o: FoodOrder): boolean => {
+      if (o.status !== 'pending') return false;
+      if (!o.questId) return true;
+      if (this.cb.isQuestActive && !this.cb.isQuestActive(o.questId)) return false;
+      if (o.guestId === 'berk' && !this.isCompleted('obj_talk_berk_n1')) return false;
+      if (o.guestId === 'arapkavuncu' && !this.isCompleted('obj_talk_arapkavuncu_n2')) return false;
+      if (o.guestId === 'umidi' && !this.isCompleted('obj_night3_talk')) return false;
+      if (o.guestId === 'adav' && !this.isCompleted('obj_night4_guests')) return false;
+      return true;
+    };
+    return this.orders.find(isOrderReady) ?? null;
+  }
+
+  public handleDropHeldKitchenTool(): boolean {
+    return this.kitchen.handleDropHeldKitchenTool();
+  }
+
+  public getKitchenSlipSummary(): KitchenSlipSummary | null {
+    return this.kitchen.getKitchenSlipSummary();
   }
 
   public exportState(): WorkPersistState {
@@ -1930,6 +2212,7 @@ export class HotelWorkSystem {
       heldTool: this.heldTool,
       mopWetness: this.mopWetness,
       trayOrderId: this.trayOrderId,
+      kitchenState: this.kitchen.exportState(),
     };
   }
 
@@ -1974,7 +2257,7 @@ export class HotelWorkSystem {
       const b = this.bins.get(id);
       if (b) {
         b.emptied = true;
-        b.refillTimer = 75;
+        b.refillTimer = 0;
         b.bagMesh.visible = false;
       }
     }
@@ -2032,6 +2315,7 @@ export class HotelWorkSystem {
       corridorBulbFixed: this.repairedIds.has('repair_corridor_bulb'),
       emergencyLights: this.repairedIds.has('repair_emergency_lights'),
     });
+    this.kitchen?.importState(state.kitchenState);
   }
 
   public triggerCorridorShadowNearStorage(): void {
@@ -2043,6 +2327,8 @@ export class HotelWorkSystem {
   }
 
   public update(dt: number): void {
+    this.kitchen?.update(dt);
+
     if (this.washerState === 'running') {
       this.washerTimer -= dt;
       this.washerDrum.rotation.y += dt * 16;
@@ -2052,20 +2338,6 @@ export class HotelWorkSystem {
         this.cb.onShowToast('Çamaşır makinesi durdu! Temiz çamaşırları çıkarabilirsin.');
       }
     }
-
-    // Gradual trash bin refill over shift time
-    this.bins.forEach((b) => {
-      if (b.emptied && b.refillTimer > 0) {
-        b.refillTimer -= dt;
-        if (b.refillTimer <= 0) {
-          b.emptied = false;
-          b.lidOpen = false;
-          b.lid.rotation.x = 0;
-          b.lid.position.set(0, 0.46, 0);
-          b.bagMesh.visible = true;
-        }
-      }
-    });
 
     if (this.emptyRoomPhoneRinging) {
       const pulse = Math.sin(performance.now() * 0.014) > 0.25 ? 1.1 : 0;

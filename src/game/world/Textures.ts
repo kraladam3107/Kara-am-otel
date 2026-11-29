@@ -68,6 +68,10 @@ export interface HotelTextureLibrary {
   elevatorDoor: THREE.CanvasTexture;
   elevatorSign: THREE.CanvasTexture;
   paperNote: THREE.CanvasTexture;
+  paperTorn2010: THREE.CanvasTexture;
+  paperLastPage: THREE.CanvasTexture;
+  paperArchiveDoc: THREE.CanvasTexture;
+  paperStack: THREE.CanvasTexture;
   corkBoard: THREE.CanvasTexture;
   bookCover: THREE.CanvasTexture;
   dispose: () => void;
@@ -778,22 +782,111 @@ export function createHotelTextures(maxAniso: number): HotelTextureLibrary {
     return reg(finalizeTexture(c, 1, 1, maxAniso));
   })();
 
-  // 36. Aged handwritten paper note
+  // 36. Aged handwritten paper note (Nihat's counter note)
   const paperNote = (() => {
     const [c, ctx] = makeCanvas(64, 80);
-    ctx.fillStyle = '#d8cfb4';
+    ctx.fillStyle = '#d3c59e';
     ctx.fillRect(0, 0, 64, 80);
-    ctx.fillStyle = '#b5ab8f';
+    // Aged edges & coffee ring smear
+    ctx.fillStyle = 'rgba(72, 48, 22, 0.22)';
+    ctx.fillRect(0, 0, 64, 3);
+    ctx.fillRect(0, 76, 64, 4);
+    ctx.fillRect(42, 54, 14, 12);
+    ctx.fillStyle = '#9b9176';
     for (let y = 14; y < 74; y += 8) {
       ctx.fillRect(6, y, 52, 1);
     }
-    ctx.fillStyle = '#2c2824';
-    for (let y = 11; y < 68; y += 8) {
-      const len = 24 + ((y * 13) % 24);
+    ctx.fillStyle = '#242731';
+    for (let y = 11; y < 64; y += 8) {
+      const len = 22 + ((y * 13) % 26);
       ctx.fillRect(8, y, len, 2);
     }
-    ctx.fillStyle = 'rgba(105, 32, 24, 0.35)';
-    ctx.fillRect(42, 56, 12, 10);
+    ctx.fillStyle = 'rgba(110, 26, 22, 0.52)';
+    ctx.fillRect(8, 6, 32, 3);
+    return reg(finalizeTexture(c, 1, 1, maxAniso));
+  })();
+
+  // 36b. Damp stained torn 2010 ledger page (Dumpster)
+  const paperTorn2010 = (() => {
+    const [c, ctx] = makeCanvas(64, 80);
+    ctx.fillStyle = '#a99a78';
+    ctx.fillRect(0, 0, 64, 80);
+    // Damp dark blotches
+    ctx.fillStyle = 'rgba(28, 26, 18, 0.42)';
+    ctx.fillRect(4, 52, 26, 24);
+    ctx.fillRect(38, 6, 22, 20);
+    // Crimson ledger margin rule
+    ctx.fillStyle = '#732222';
+    ctx.fillRect(10, 4, 2, 72);
+    ctx.fillStyle = '#474236';
+    for (let y = 14; y < 72; y += 8) {
+      ctx.fillRect(4, y, 54, 1);
+    }
+    // Rushed dark & crimson note strokes
+    ctx.fillStyle = '#241d17';
+    ctx.fillRect(16, 18, 34, 2);
+    ctx.fillRect(16, 26, 28, 2);
+    ctx.fillStyle = '#6f1818';
+    ctx.fillRect(16, 44, 38, 2);
+    ctx.fillRect(16, 52, 30, 2);
+    return reg(finalizeTexture(c, 1, 1, maxAniso));
+  })();
+
+  // 36c. Missing Room 17 Last Ledger Page (1987-2010)
+  const paperLastPage = (() => {
+    const [c, ctx] = makeCanvas(64, 80);
+    ctx.fillStyle = '#cab98c';
+    ctx.fillRect(0, 0, 64, 80);
+    ctx.fillStyle = 'rgba(54, 34, 16, 0.25)';
+    ctx.fillRect(0, 38, 64, 3); // Center fold crease
+    ctx.fillStyle = '#7d2020';
+    ctx.fillRect(11, 4, 2, 72);
+    ctx.fillRect(14, 4, 1, 72);
+    ctx.fillStyle = '#695f4a';
+    for (let y = 12; y < 74; y += 7) {
+      ctx.fillRect(6, y, 52, 1);
+    }
+    ctx.fillStyle = '#231c15';
+    for (let y = 15; y < 52; y += 7) {
+      ctx.fillRect(18, y, 36 - ((y * 5) % 12), 2);
+    }
+    // Red 2010 seal & Aysel's bottom line
+    ctx.strokeStyle = '#7c1a1a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 6, 22, 10);
+    ctx.fillStyle = '#731717';
+    ctx.fillRect(18, 64, 34, 2);
+    return reg(finalizeTexture(c, 1, 1, maxAniso));
+  })();
+
+  // 36d. Official Archive Report / Typewritten Dossier
+  const paperArchiveDoc = (() => {
+    const [c, ctx] = makeCanvas(64, 80);
+    ctx.fillStyle = '#c4ba9d';
+    ctx.fillRect(0, 0, 64, 80);
+    ctx.fillStyle = '#241e18';
+    ctx.fillRect(8, 10, 30, 3);
+    for (let y = 20; y < 66; y += 7) {
+      ctx.fillRect(8, y, 44 - ((y * 7) % 16), 2);
+    }
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(34, 56, 22, 12);
+    return reg(finalizeTexture(c, 1, 1, maxAniso));
+  })();
+
+  // 36e. Aged office document stack
+  const paperStack = (() => {
+    const [c, ctx] = makeCanvas(64, 80);
+    ctx.fillStyle = '#cfc5a9';
+    ctx.fillRect(0, 0, 64, 80);
+    ctx.fillStyle = '#7d735c';
+    ctx.strokeRect(6, 6, 52, 68);
+    ctx.fillStyle = '#2c251d';
+    ctx.fillRect(12, 14, 28, 3);
+    for (let y = 24; y < 66; y += 7) {
+      ctx.fillRect(12, y, 38 - ((y * 11) % 14), 2);
+    }
     return reg(finalizeTexture(c, 1, 1, maxAniso));
   })();
 
@@ -880,6 +973,10 @@ export function createHotelTextures(maxAniso: number): HotelTextureLibrary {
     elevatorDoor,
     elevatorSign,
     paperNote,
+    paperTorn2010,
+    paperLastPage,
+    paperArchiveDoc,
+    paperStack,
     corkBoard,
     bookCover,
     dispose: () => {

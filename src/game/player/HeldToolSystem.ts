@@ -185,6 +185,224 @@ export class HeldToolSystem {
     glass.position.set(-0.02, 0.035, -0.04);
     bulb.add(glass);
     this.registerModel('bulb', bulb);
+
+    // 9. KITCHEN INGREDIENTS & UTENSILS
+    const plateMat = createPSXMaterial({ color: 0xddd7c8, roughness: 0.4 });
+    const breadCrust = createPSXMaterial({ color: 0xa8763e, roughness: 0.88 });
+    const cheeseMat = createPSXMaterial({ color: 0xe3b848, roughness: 0.72 });
+    const meatMat = createPSXMaterial({ color: 0x993e38, roughness: 0.78 });
+    const tomMat = createPSXMaterial({ color: 0xc22a24, roughness: 0.58 });
+    const greenMat = createPSXMaterial({ color: 0x3b7a32, roughness: 0.82 });
+    const glassMat = createPSXMaterial({ color: 0x9fc7d4, roughness: 0.18, metalness: 0.15 });
+    const darkPlastic = createPSXMaterial({ color: 0x1c1e20, roughness: 0.72 });
+
+    // Bread
+    const kitBread = new THREE.Group();
+    const bLoaf = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.18), breadCrust);
+    bLoaf.position.set(-0.02, 0.02, -0.04);
+    kitBread.add(bLoaf);
+    this.registerModel('kit_bread', kitBread);
+
+    // Cheese
+    const kitCheese = new THREE.Group();
+    const cWedge = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 3), cheeseMat);
+    cWedge.position.set(-0.02, 0.02, -0.04);
+    kitCheese.add(cWedge);
+    this.registerModel('kit_cheese', kitCheese);
+
+    // Meat
+    const kitMeat = new THREE.Group();
+    const mSlab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.12), meatMat);
+    mSlab.position.set(-0.02, 0.02, -0.04);
+    kitMeat.add(mSlab);
+    this.registerModel('kit_meat', kitMeat);
+
+    // Veggie
+    const kitVeggie = new THREE.Group();
+    const vLeaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055, 0), greenMat);
+    vLeaf.position.set(-0.04, 0.03, -0.05);
+    const vTom = new THREE.Mesh(new THREE.IcosahedronGeometry(0.038, 0), tomMat);
+    vTom.position.set(0.02, 0.04, -0.03);
+    kitVeggie.add(vLeaf, vTom);
+    this.registerModel('kit_veggie', kitVeggie);
+
+    // Knife
+    const kitKnife = new THREE.Group();
+    const kHandle = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.12), woodMat);
+    kHandle.position.set(-0.02, 0.01, -0.02);
+    kHandle.rotation.x = 0.55;
+    const kBlade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.042, 0.2), metalMat);
+    kBlade.position.set(-0.02, 0.1, -0.13);
+    kBlade.rotation.x = 0.55;
+    kitKnife.add(kHandle, kBlade);
+    this.registerModel('kit_knife', kitKnife);
+
+    // Raw Toast Assembly
+    const kitRawToast = new THREE.Group();
+    const rtBread = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.14), breadCrust);
+    rtBread.position.set(-0.04, 0.02, -0.05);
+    const rtCheese = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.015, 0.13), cheeseMat);
+    rtCheese.position.set(-0.04, 0.042, -0.05);
+    kitRawToast.add(rtBread, rtCheese);
+    this.registerModel('kit_raw_toast', kitRawToast);
+
+    // Snack & Dessert
+    const kitSnack = new THREE.Group();
+    const snBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.04, 8), plateMat);
+    const snFood = new THREE.Mesh(new THREE.DodecahedronGeometry(0.045, 0), breadCrust);
+    snFood.position.y = 0.035;
+    kitSnack.add(snBowl, snFood);
+    kitSnack.position.set(-0.04, 0.01, -0.05);
+    this.registerModel('kit_snack', kitSnack);
+
+    const kitDessert = new THREE.Group();
+    const dsBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.052, 0.06, 8),
+      createPSXMaterial({ color: 0x8c5032, roughness: 0.65 }),
+    );
+    const dsTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, 0.015, 8),
+      createPSXMaterial({ color: 0xe6dcc2, roughness: 0.5 }),
+    );
+    dsTop.position.y = 0.032;
+    kitDessert.add(dsBowl, dsTop);
+    kitDessert.position.set(-0.04, 0.01, -0.05);
+    this.registerModel('kit_dessert', kitDessert);
+
+    // Plated dishes helper
+    const makePlated = (toolId: HeldToolType, topBuilder: (g: THREE.Group) => void) => {
+      const g = new THREE.Group();
+      g.position.set(-0.08, 0.01, -0.06);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.085, 0.02, 10), plateMat);
+      g.add(p);
+      topBuilder(g);
+      this.registerModel(toolId, g);
+    };
+
+    makePlated('kit_plate_sandwich', (g) => {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.13), breadCrust);
+      sw.position.y = 0.035;
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.015, 0.135), cheeseMat);
+      ch.position.y = 0.035;
+      g.add(sw, ch);
+    });
+
+    makePlated('kit_plate_toast', (g) => {
+      const ts = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.032, 0.13),
+        createPSXMaterial({ color: 0x9e6328, roughness: 0.78 }),
+      );
+      ts.position.y = 0.026;
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.012, 0.135), cheeseMat);
+      ch.position.y = 0.026;
+      g.add(ts, ch);
+    });
+
+    makePlated('kit_plate_salad', (g) => {
+      const gr = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 0), greenMat);
+      gr.position.y = 0.045;
+      const tm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.03, 0), tomMat);
+      tm.position.set(0.03, 0.055, 0.02);
+      g.add(gr, tm);
+    });
+
+    makePlated('kit_plate_snack', (g) => {
+      const ck = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, 0.11), breadCrust);
+      ck.position.y = 0.024;
+      g.add(ck);
+    });
+
+    makePlated('kit_plate_dessert', (g) => {
+      const db = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.052, 0.058, 8),
+        createPSXMaterial({ color: 0x8c5032, roughness: 0.65 }),
+      );
+      db.position.y = 0.038;
+      const dt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.014, 8),
+        createPSXMaterial({ color: 0xe6dcc2, roughness: 0.5 }),
+      );
+      dt.position.y = 0.068;
+      g.add(db, dt);
+    });
+
+    makePlated('kit_soup_bowl', (g) => {
+      const sb = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.06, 0.065, 10), plateMat);
+      sb.position.y = 0.042;
+      const sl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.076, 0.076, 0.014, 10),
+        createPSXMaterial({ color: 0xc97428, roughness: 0.35 }),
+      );
+      sl.position.y = 0.068;
+      g.add(sb, sl);
+    });
+
+    // Kettle variants
+    const buildKettleHeld = (hasWater: boolean, isHot: boolean): THREE.Group => {
+      const g = new THREE.Group();
+      g.position.set(-0.04, -0.04, -0.06);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.17, 10), metalMat);
+      body.position.y = 0.085;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.075, 0.02, 10), darkPlastic);
+      lid.position.y = 0.175;
+      const handleK = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.12, 0.04), darkPlastic);
+      handleK.position.set(0, 0.1, 0.1);
+      g.add(body, lid, handleK);
+      if (hasWater) {
+        const w = new THREE.Mesh(
+          new THREE.BoxGeometry(0.015, 0.1, 0.015),
+          createPSXMaterial({ color: isHot ? 0xc4e8f7 : 0x5687a3, roughness: 0.2 }),
+        );
+        w.position.set(-0.08, 0.09, 0);
+        g.add(w);
+      }
+      return g;
+    };
+    this.registerModel('kit_kettle_empty', buildKettleHeld(false, false));
+    this.registerModel('kit_kettle_water', buildKettleHeld(true, false));
+    this.registerModel('kit_kettle_hot', buildKettleHeld(true, true));
+
+    // Tea cup & bag & coffee cup & water bottle
+    const buildCupHeld = (liquidColor?: number): THREE.Group => {
+      const g = new THREE.Group();
+      g.position.set(-0.05, 0.01, -0.05);
+      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.014, 10), plateMat);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.08, 8), glassMat);
+      cup.position.y = 0.045;
+      g.add(saucer, cup);
+      if (liquidColor !== undefined) {
+        const liq = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.031, 0.026, 0.055, 8),
+          createPSXMaterial({ color: liquidColor, roughness: 0.25 }),
+        );
+        liq.position.y = 0.042;
+        g.add(liq);
+      }
+      return g;
+    };
+    this.registerModel('kit_teacup_empty', buildCupHeld());
+    this.registerModel('kit_teacup_tea', buildCupHeld(0x7c1d18));
+    this.registerModel('kit_coffee_cup', buildCupHeld(0x2c1b10));
+
+    const kitTeabag = new THREE.Group();
+    const tb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.055, 0.015),
+      createPSXMaterial({ color: 0x8c241d, roughness: 0.85 }),
+    );
+    tb.position.set(-0.02, 0.02, -0.04);
+    kitTeabag.add(tb);
+    this.registerModel('kit_teabag', kitTeabag);
+
+    const kitWaterBottle = new THREE.Group();
+    const wb = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.18, 7), glassMat);
+    wb.position.set(-0.02, 0.02, -0.04);
+    const wc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.02, 6),
+      createPSXMaterial({ color: 0x204d78, roughness: 0.45 }),
+    );
+    wc.position.set(-0.02, 0.12, -0.04);
+    kitWaterBottle.add(wb, wc);
+    this.registerModel('kit_water_bottle', kitWaterBottle);
   }
 
   private registerModel(type: HeldToolType, group: THREE.Group): void {
@@ -267,7 +485,9 @@ export class HeldToolSystem {
   }
 
   public getSpeedMultiplier(): number {
-    if (this.activeTool === 'food_tray') return 0.84;
+    if (this.activeTool === 'food_tray' || this.activeTool === 'kit_soup_bowl' || this.activeTool === 'kit_kettle_hot') {
+      return 0.86;
+    }
     if (this.activeTool === 'trash_bag') return 0.88;
     if (this.activeTool === 'laundry_bundle') return 0.9;
     return 1.0;
@@ -291,6 +511,50 @@ export class HeldToolSystem {
         return 'Dizel Yakıt Bidonu';
       case 'bulb':
         return 'Yedek Ampul (60W)';
+      case 'kit_bread':
+        return 'Dilimlenmiş Taze Ekmek';
+      case 'kit_cheese':
+        return 'Kaşar Peyniri';
+      case 'kit_meat':
+        return 'Füme Et';
+      case 'kit_veggie':
+        return 'Domates & Yeşillik';
+      case 'kit_dessert':
+        return 'Sütlaç Kâsesi';
+      case 'kit_snack':
+        return 'Kraker & Kuruyemiş';
+      case 'kit_water_bottle':
+        return 'Cam Şişe Su';
+      case 'kit_knife':
+        return 'Mutfak Bıçağı';
+      case 'kit_raw_toast':
+        return 'Tostluk Ekmek (Peynirli)';
+      case 'kit_plate_sandwich':
+        return 'Tabakta Kaşarlı Kulüp Sandviç';
+      case 'kit_plate_toast':
+        return 'Tabakta Peynirli Tost';
+      case 'kit_plate_salad':
+        return 'Tabakta Mevsim Salata';
+      case 'kit_plate_snack':
+        return 'Gece Atıştırmalığı Tabağı';
+      case 'kit_plate_dessert':
+        return 'Sütlaç Tatlı Tabağı';
+      case 'kit_soup_bowl':
+        return 'Sıcak Mercimek Çorbası';
+      case 'kit_kettle_empty':
+        return 'Boş Su Isıtıcısı';
+      case 'kit_kettle_water':
+        return 'Su Dolu Isıtıcı';
+      case 'kit_kettle_hot':
+        return 'Kaynamış Su Isıtıcısı';
+      case 'kit_teacup_empty':
+        return 'Boş Çay Bardağı';
+      case 'kit_teabag':
+        return 'Rize Çayı Poşeti';
+      case 'kit_teacup_tea':
+        return 'Demli Çay';
+      case 'kit_coffee_cup':
+        return 'Fincanda Türk Kahvesi';
       default:
         return 'Boş';
     }

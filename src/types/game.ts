@@ -43,7 +43,29 @@ export type HeldToolType =
   | 'food_tray'
   | 'laundry_bundle'
   | 'jerrycan'
-  | 'bulb';
+  | 'bulb'
+  | 'kit_bread'
+  | 'kit_cheese'
+  | 'kit_meat'
+  | 'kit_veggie'
+  | 'kit_dessert'
+  | 'kit_snack'
+  | 'kit_water_bottle'
+  | 'kit_knife'
+  | 'kit_raw_toast'
+  | 'kit_plate_sandwich'
+  | 'kit_plate_toast'
+  | 'kit_plate_salad'
+  | 'kit_plate_snack'
+  | 'kit_plate_dessert'
+  | 'kit_soup_bowl'
+  | 'kit_kettle_empty'
+  | 'kit_kettle_water'
+  | 'kit_kettle_hot'
+  | 'kit_teacup_empty'
+  | 'kit_teabag'
+  | 'kit_teacup_tea'
+  | 'kit_coffee_cup';
 
 export type RepairPuzzleId =
   | 'bulb_corridor'
@@ -95,6 +117,7 @@ export interface DialogueChoice {
   addEvidence?: string;
   setFlag?: string;
   completeObjective?: string;
+  completeFoodOrder?: boolean;
   triggerEndingCheck?: GuestId | 'escape';
 }
 
@@ -304,6 +327,44 @@ export interface WorkPersistState {
   heldTool: HeldToolType;
   mopWetness: number;
   trayOrderId: string | null;
+  kitchenState?: KitchenPersistState;
+}
+
+export interface KitchenPersistState {
+  fridgeOpen: boolean;
+  boardIngredients: string[];
+  boardSliced: boolean;
+  boardSaladReady: boolean;
+  toasterLoaded: boolean;
+  toasterProgress: number;
+  toasterDone: boolean;
+  stoveSoupOn: boolean;
+  stoveSoupProgress: number;
+  stoveSoupHot: boolean;
+  cezveState: 'empty' | 'prepped' | 'boiling' | 'ready';
+  cezveProgress: number;
+  kettleState: 'docked_empty' | 'picked_up' | 'boiling' | 'boiled';
+  kettleProgress: number;
+  cupState: 'empty' | 'has_cup' | 'has_teabag' | 'steeping' | 'ready';
+  cupSteepProgress: number;
+  trayDishId: string | null;
+  trayDrinkId: string | null;
+}
+
+export interface KitchenSlipSummary {
+  orderId: string;
+  roomNumber: string;
+  guestName: string;
+  dishId: string;
+  dishName: string;
+  drinkId: string;
+  drinkName: string;
+  dishDoneOnTray: boolean;
+  drinkDoneOnTray: boolean;
+  dishSteps: { label: string; done: boolean }[];
+  drinkSteps: { label: string; done: boolean }[];
+  trayMismatch: boolean;
+  powerOutage: boolean;
 }
 
 export type NpcBehaviorState =
@@ -448,6 +509,7 @@ export interface HudSnapshot {
   esrefAlertState: EsrefAIState;
   pointerLocked: boolean;
   interactTarget: InteractableTarget | null;
+  activeQuestId: string | null;
   activeQuestTitle: string;
   activeObjectiveText: string;
   activeQuestsSummary: {
@@ -462,6 +524,7 @@ export interface HudSnapshot {
   heldToolLabel: string;
   mopWetness: number;
   heldTrayText: string | null;
+  kitchenSlip?: KitchenSlipSummary | null;
   subtitle: DialogueLine | null;
   activeDialogue: ActiveDialogueUI | null;
   dialogueLineSeq: number;
